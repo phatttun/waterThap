@@ -13038,15 +13038,31 @@ class WaterFlowApp {
     if (!container) return;
     const pkgOptions = this.getDsPackagingOptions();
 
-    const makeSelect = (cupId, field, selectedId, label) => {
+    const makePkgRow = (cupId, field, selectedId, icon, label) => {
       const resolved = this.resolveLatestDsPackagingOption(pkgOptions, selectedId);
       const effectiveId = resolved ? resolved.id : selectedId;
-      let opts = `<option value="">-- เลือก${label} --</option>`;
-      pkgOptions.forEach(o => {
-        const sel = String(o.id) === String(effectiveId) ? ' selected' : '';
-        opts += `<option value="${o.id}"${sel}>${this.escapeHtml(o.title)} (${o.pricingLabel})</option>`;
-      });
-      return `<select class="form-input ds-pkg-select" data-cup-id="${cupId}" data-field="${field}" style="height:36px; font-size:0.8rem;">${opts}</select>`;
+      const isOpen = this._openDsPkgPanel && this._openDsPkgPanel.cupId === cupId && this._openDsPkgPanel.field === field;
+      const selectedTitle = resolved ? resolved.title : '';
+      const selectedPrice = resolved ? resolved.pricingLabel : '';
+
+      return `
+        <div class="ds-pkg-slot ${isOpen ? 'is-open' : ''}" data-cup-id="${cupId}" data-field="${field}">
+          <button type="button" class="ds-pkg-slot-trigger" onclick="app.toggleDsPkgPanel('${cupId}', '${field}')">
+            <div class="ds-pkg-slot-left">
+              <span class="ds-pkg-slot-icon">${icon}</span>
+              <span class="ds-pkg-slot-name">${label}</span>
+            </div>
+            <div class="ds-pkg-slot-value">
+              ${resolved ? `
+                <span class="ds-pkg-val-title">${this.escapeHtml(selectedTitle)}</span>
+                <span class="ds-pkg-val-price">${this.escapeHtml(selectedPrice)}</span>
+              ` : `<span class="ds-pkg-val-empty">ยังไม่ได้เลือก</span>`}
+            </div>
+            <span class="ds-pkg-slot-action">${isOpen ? 'ปิด ▴' : (resolved ? 'เปลี่ยน ▾' : 'เลือก ▾')}</span>
+          </button>
+          ${isOpen ? this.renderDsPkgInlinePanel(cupId, field, effectiveId, label, pkgOptions) : ''}
+        </div>
+      `;
     };
 
     const cardsHtml = this.dsCupSizes.map(s => {
@@ -13056,29 +13072,31 @@ class WaterFlowApp {
       const canDelete = this.dsCupSizes.length > 1;
       return `
         <div class="ds-cup-config-card" data-cup-id="${cupId}">
-          <div class="ds-cup-config-header" style="flex-wrap:wrap; gap:0.5rem;">
-            <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
+          <div class="ds-cup-config-header">
+            <div class="ds-cup-config-title-group">
               <span class="ds-cup-config-size">${s.oz} oz</span>
-              <input type="text" class="form-input ds-cfg-label-input" data-cup-id="${cupId}" value="${this.escapeHtml(s.label || '')}" placeholder="รุ่น/หมายเหตุ (ถ้ามี)" style="height:30px; width:125px; font-size:0.78rem; padding:0.15rem 0.45rem;">
-              ${canDelete ? `<button type="button" class="icon-btn text-danger" onclick="app.removeDsCupSize('${cupId}')" title="ลบรายการนี้" style="width:24px;height:24px;color:#ef4444;padding:0;"><i data-lucide="trash-2" style="width:13px;height:13px;"></i></button>` : ''}
+              <input type="text" class="form-input ds-cfg-label-input" data-cup-id="${cupId}" value="${this.escapeHtml(s.label || '')}" placeholder="รุ่น/หมายเหตุ (ถ้ามี)">
             </div>
-            <div style="display:flex; align-items:center; gap:0.55rem; flex-wrap:wrap;">
-              <div class="ds-cup-config-ml">
-                <label style="font-size:0.74rem; color:#64748b;">ราคาขาย</label>
-                <div class="input-with-affix" style="width:76px;">
-                  <span class="affix-left" style="font-size:0.72rem;">฿</span>
-                  <input type="number" class="form-input ds-cfg-price-input" data-cup-id="${cupId}" value="${s.priceDefault ?? 0}" min="0" step="1" style="height:32px; text-align:center; font-size:0.82rem; font-weight:700;">
-                </div>
+            ${canDelete ? `<button type="button" class="icon-btn text-danger ds-cup-delete-btn" onclick="app.removeDsCupSize('${cupId}')" title="ลบรายการนี้"><i data-lucide="trash-2" style="width:14px;height:14px;"></i></button>` : ''}
+          </div>
+
+          <div class="ds-cup-metrics-grid">
+            <div class="ds-cup-metric-field">
+              <label>ราคาขาย</label>
+              <div class="input-with-affix">
+                <span class="affix-left">฿</span>
+                <input type="number" class="form-input ds-cfg-price-input" data-cup-id="${cupId}" value="${s.priceDefault ?? 0}" min="0" step="1">
               </div>
-              <div class="ds-cup-config-ml">
-                <label style="font-size:0.74rem; color:#64748b;">น้ำ/แก้ว</label>
-                <div class="input-with-affix" style="width:86px;">
-                  <input type="number" class="form-input ds-ml-input" data-cup-id="${cupId}" value="${cfg.mlPerCup}" min="0" step="10" style="height:32px; text-align:center; font-size:0.82rem; font-weight:600;">
-                  <span class="affix-right" style="font-size:0.7rem;">ml</span>
-                </div>
+            </div>
+            <div class="ds-cup-metric-field">
+              <label>ปริมาณน้ำ/แก้ว</label>
+              <div class="input-with-affix">
+                <input type="number" class="form-input ds-ml-input" data-cup-id="${cupId}" value="${cfg.mlPerCup}" min="0" step="10">
+                <span class="affix-right">ml</span>
               </div>
             </div>
           </div>
+
           <div class="ds-cup-pkg-section">
             <label class="ds-bundled-toggle">
               <input type="checkbox" class="ds-bundled-cb" data-cup-id="${cupId}"${bundledChecked}>
@@ -13086,52 +13104,42 @@ class WaterFlowApp {
             </label>
             <div class="ds-pkg-fields" id="dsPkgFields${cupId}">
               ${cfg.bundled ? `
-                <div class="form-group mb-1">
-                  <label class="form-label" style="font-size:0.75rem;">📦 เลือกชุดบรรจุภัณฑ์</label>
-                  ${makeSelect(cupId, 'bundledExpId', cfg.bundledExpId, 'ชุดบรรจุภัณฑ์')}
+                <div class="ds-pkg-accordion-list">
+                  ${makePkgRow(cupId, 'bundledExpId', cfg.bundledExpId, '📦', 'ชุดบรรจุภัณฑ์')}
                 </div>
               ` : `
-                <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:0.4rem;">
-                  <div class="form-group mb-1">
-                    <label class="form-label" style="font-size:0.72rem;">🥤 แก้ว</label>
-                    ${makeSelect(cupId, 'cupExpId', cfg.cupExpId, 'แก้ว')}
-                  </div>
-                  <div class="form-group mb-1">
-                    <label class="form-label" style="font-size:0.72rem;">🔵 ฝา</label>
-                    ${makeSelect(cupId, 'lidExpId', cfg.lidExpId, 'ฝา')}
-                  </div>
-                  <div class="form-group mb-1">
-                    <label class="form-label" style="font-size:0.72rem;">🥢 หลอด</label>
-                    ${makeSelect(cupId, 'strawExpId', cfg.strawExpId, 'หลอด')}
-                  </div>
+                <div class="ds-pkg-accordion-list">
+                  ${makePkgRow(cupId, 'cupExpId', cfg.cupExpId, '🥤', 'แก้ว')}
+                  ${makePkgRow(cupId, 'lidExpId', cfg.lidExpId, '🔵', 'ฝา')}
+                  ${makePkgRow(cupId, 'strawExpId', cfg.strawExpId, '🥢', 'หลอด')}
                 </div>
               `}
             </div>
           </div>
-          <div class="ds-cup-pkg-cost" id="dsPkgCost${cupId}" style="font-size:0.78rem; color:#64748b; padding:0.3rem 0.5rem; margin-top:0.3rem;"></div>
+          <div class="ds-cup-pkg-cost" id="dsPkgCost${cupId}"></div>
         </div>
       `;
     }).join('');
 
     const addBarHtml = `
-    <div style="padding:0.75rem 1rem; background:#f8fafc; border-top:1px dashed #cbd5e1; display:flex; align-items:flex-end; gap:0.45rem; flex-wrap:wrap;">
-      <div style="width:68px;">
-        <label style="font-size:0.7rem; color:#64748b; font-weight:600; display:block; margin-bottom:2px;">ขนาด (oz)</label>
-        <input type="number" id="dsNewCupOz" class="form-input" placeholder="16" min="1" step="1" style="height:34px; font-size:0.82rem; text-align:center;">
+    <div class="ds-add-cup-bar">
+      <div class="ds-add-cup-field">
+        <label>ขนาด (oz)</label>
+        <input type="number" id="dsNewCupOz" class="form-input" placeholder="16" min="1" step="1">
       </div>
-      <div style="flex:1.2; min-width:110px;">
-        <label style="font-size:0.7rem; color:#64748b; font-weight:600; display:block; margin-bottom:2px;">ชื่อ/รุ่นแก้ว (ถ้าซ้ำ)</label>
-        <input type="text" id="dsNewCupLabel" class="form-input" placeholder="เช่น แก้วแข็ง, แก้วปั่น" style="height:34px; font-size:0.82rem;">
+      <div class="ds-add-cup-field is-wide">
+        <label>ชื่อ/รุ่นแก้ว (ถ้ามี)</label>
+        <input type="text" id="dsNewCupLabel" class="form-input" placeholder="เช่น แก้วแข็ง, แก้วปั่น">
       </div>
-      <div style="width:72px;">
-        <label style="font-size:0.7rem; color:#64748b; font-weight:600; display:block; margin-bottom:2px;">ราคา (฿)</label>
-        <input type="number" id="dsNewCupPrice" class="form-input" placeholder="15" min="0" step="1" style="height:34px; font-size:0.82rem; text-align:center;">
+      <div class="ds-add-cup-field">
+        <label>ราคา (฿)</label>
+        <input type="number" id="dsNewCupPrice" class="form-input" placeholder="15" min="0" step="1">
       </div>
-      <div style="width:76px;">
-        <label style="font-size:0.7rem; color:#64748b; font-weight:600; display:block; margin-bottom:2px;">น้ำ (ml)</label>
-        <input type="number" id="dsNewCupMl" class="form-input" placeholder="250" min="0" step="10" style="height:34px; font-size:0.82rem; text-align:center;">
+      <div class="ds-add-cup-field">
+        <label>น้ำ (ml)</label>
+        <input type="number" id="dsNewCupMl" class="form-input" placeholder="250" min="0" step="10">
       </div>
-      <button type="button" class="btn-outline-fastwork btn-sm" onclick="app.addDsCupSize()" style="height:34px; padding:0 0.75rem; font-weight:700; white-space:nowrap;">
+      <button type="button" class="btn-outline-fastwork btn-sm ds-add-cup-btn" onclick="app.addDsCupSize()">
         + เพิ่มแก้ว
       </button>
     </div>
@@ -13194,6 +13202,138 @@ class WaterFlowApp {
     // Show cost per cup for each size
     this.dsCupSizes.forEach(s => this.updateDsPkgCostDisplay(String(s.id || s.oz)));
     this.refreshLucide();
+  }
+
+  getDsPkgKeywordsForField(field) {
+    if (field === 'cupExpId') return ['แก้ว'];
+    if (field === 'lidExpId') return ['ฝา'];
+    if (field === 'strawExpId') return ['หลอด'];
+    return [];
+  }
+
+  renderDsPkgInlinePanel(cupId, field, selectedId, label, pkgOptions = null) {
+    const options = pkgOptions || this.getDsPackagingOptions();
+    const state = this._openDsPkgPanel || {};
+    const searchQuery = (state.query || '').trim().toLowerCase();
+    const keywords = this.getDsPkgKeywordsForField(field);
+    const keywordMatched = keywords.length > 0
+      ? options.filter(o => keywords.some(kw => String(o.title || '').toLowerCase().includes(kw)))
+      : options;
+    const canSmartFilter = keywords.length > 0 && keywordMatched.length > 0 && keywordMatched.length < options.length;
+    const useSmartFilter = canSmartFilter && !state.showAll;
+
+    let filtered = useSmartFilter ? keywordMatched : options;
+    if (searchQuery) {
+      filtered = options.filter(o => String(o.title || '').toLowerCase().includes(searchQuery));
+    }
+
+    const optionCards = filtered.length > 0
+      ? filtered.map(o => {
+          const isSelected = String(o.id) === String(selectedId);
+          return `
+            <button type="button"
+              class="ds-pkg-option-card ${isSelected ? 'is-selected' : ''}"
+              onclick="app.selectDsPackagingOption('${cupId}', '${field}', '${String(o.id).replace(/'/g, "\\'")}')">
+              <span class="ds-pkg-option-title">${this.escapeHtml(o.title)}</span>
+              <span class="ds-pkg-option-meta">
+                <span class="ds-pkg-option-price">${this.escapeHtml(o.pricingLabel)}</span>
+                ${isSelected ? '<span class="ds-pkg-option-check">✓</span>' : ''}
+              </span>
+            </button>
+          `;
+        }).join('')
+      : `<div class="ds-pkg-empty-msg">ไม่พบบรรจุภัณฑ์ที่ตรงกับคำค้นหา</div>`;
+
+    return `
+      <div class="ds-pkg-inline-panel">
+        <div class="ds-pkg-panel-toolbar">
+          <div class="ds-pkg-panel-search-wrap">
+            <i data-lucide="search" class="ds-pkg-panel-search-icon"></i>
+            <input type="text" class="form-input ds-pkg-panel-search"
+              placeholder="ค้นหา${label}..."
+              value="${this.escapeHtml(state.query || '')}"
+              oninput="app.onDsPkgPanelSearch(this.value)">
+          </div>
+          ${canSmartFilter ? `
+            <button type="button" class="ds-pkg-filter-chip ${!state.showAll ? 'active' : ''}"
+              onclick="app.toggleDsPkgPanelShowAll()">
+              ${state.showAll ? `เฉพาะ${label}` : `ดูทั้งหมด (${options.length})`}
+            </button>
+          ` : ''}
+          ${selectedId ? `
+            <button type="button" class="ds-pkg-clear-btn"
+              onclick="app.selectDsPackagingOption('${cupId}', '${field}', '')">
+              ล้างค่า
+            </button>
+          ` : ''}
+        </div>
+        <div class="ds-pkg-option-list">
+          ${optionCards}
+        </div>
+      </div>
+    `;
+  }
+
+  toggleDsPkgPanel(cupId, field) {
+    const isSame = this._openDsPkgPanel && this._openDsPkgPanel.cupId === cupId && this._openDsPkgPanel.field === field;
+    this._openDsPkgPanel = isSame ? null : { cupId, field, query: '', showAll: false };
+    this.renderDsCupSizeCards();
+  }
+
+  onDsPkgPanelSearch(val) {
+    if (!this._openDsPkgPanel) return;
+    this._openDsPkgPanel.query = val;
+    const { cupId, field } = this._openDsPkgPanel;
+    const slot = document.querySelector(`.ds-pkg-slot[data-cup-id="${cupId}"][data-field="${field}"]`);
+    const listEl = slot?.querySelector('.ds-pkg-option-list');
+    if (!listEl) return;
+    const cfg = this.dsPackagingConfig[cupId] || {};
+    const options = this.getDsPackagingOptions();
+    const resolved = this.resolveLatestDsPackagingOption(options, cfg[field]);
+    const selectedId = resolved ? resolved.id : (cfg[field] || '');
+    const searchQuery = (val || '').trim().toLowerCase();
+    const keywords = this.getDsPkgKeywordsForField(field);
+    const keywordMatched = keywords.length > 0
+      ? options.filter(o => keywords.some(kw => String(o.title || '').toLowerCase().includes(kw)))
+      : options;
+    const canSmartFilter = keywords.length > 0 && keywordMatched.length > 0 && keywordMatched.length < options.length;
+    const useSmartFilter = canSmartFilter && !this._openDsPkgPanel.showAll;
+    let filtered = useSmartFilter ? keywordMatched : options;
+    if (searchQuery) {
+      filtered = options.filter(o => String(o.title || '').toLowerCase().includes(searchQuery));
+    }
+    listEl.innerHTML = filtered.length > 0
+      ? filtered.map(o => {
+          const isSelected = String(o.id) === String(selectedId);
+          return `
+            <button type="button"
+              class="ds-pkg-option-card ${isSelected ? 'is-selected' : ''}"
+              onclick="app.selectDsPackagingOption('${cupId}', '${field}', '${String(o.id).replace(/'/g, "\\'")}')">
+              <span class="ds-pkg-option-title">${this.escapeHtml(o.title)}</span>
+              <span class="ds-pkg-option-meta">
+                <span class="ds-pkg-option-price">${this.escapeHtml(o.pricingLabel)}</span>
+                ${isSelected ? '<span class="ds-pkg-option-check">✓</span>' : ''}
+              </span>
+            </button>
+          `;
+        }).join('')
+      : `<div class="ds-pkg-empty-msg">ไม่พบบรรจุภัณฑ์ที่ตรงกับคำค้นหา</div>`;
+  }
+
+  toggleDsPkgPanelShowAll() {
+    if (!this._openDsPkgPanel) return;
+    this._openDsPkgPanel.showAll = !this._openDsPkgPanel.showAll;
+    this.renderDsCupSizeCards();
+  }
+
+  selectDsPackagingOption(cupId, field, optionId) {
+    if (!this.dsPackagingConfig[cupId]) {
+      this.dsPackagingConfig[cupId] = { bundled: false, bundledExpId: '', cupExpId: '', lidExpId: '', strawExpId: '', mlPerCup: 250 };
+    }
+    this.dsPackagingConfig[cupId][field] = optionId;
+    this._openDsPkgPanel = null;
+    this.saveData();
+    this.renderDsCupSizeCards();
   }
 
   addDsCupSize() {
