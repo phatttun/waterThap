@@ -5909,7 +5909,7 @@ class WaterFlowApp {
     }
   }
 
-  setRecipeMode(mode = 'jar') {
+  setRecipeMode(mode = 'jar', preserveYield = false) {
     const isCup = mode === 'cup';
     const recModeInput = document.getElementById('recMode');
     if (recModeInput) recModeInput.value = isCup ? 'cup' : 'jar';
@@ -6015,7 +6015,7 @@ class WaterFlowApp {
       if (litersInput && (!litersInput.value || parseFloat(litersInput.value) <= 0)) {
         litersInput.value = 6;
       }
-      this.calculateAutoYield();
+      this.calculateAutoYield(preserveYield);
     }
 
     this.updateRecipeModalCalculations();
@@ -6071,6 +6071,8 @@ class WaterFlowApp {
           litersElem._lastLiters = rec.jarLiters || 6;
         }
         document.getElementById('recCupSizeOz').value = rec.cupSizeOz || 16;
+        const yieldInput = document.getElementById('recYieldCups');
+        if (yieldInput) yieldInput.value = activeMode === 'cup' ? 1 : (parseInt(rec.yieldCups, 10) || 24);
         document.getElementById('recInstructions').value = rec.instructions || '';
         const priceInput = document.getElementById('recSellingPrice');
         if (priceInput) {
@@ -6114,8 +6116,8 @@ class WaterFlowApp {
       this.checkSingleCupEmptyState();
     }
 
-    this.setRecipeMode(activeMode);
-    this.calculateAutoYield();
+    this.setRecipeMode(activeMode, true);
+    this.calculateAutoYield(true);
     this.updateRecipeModalCalculations();
 
     // Bind mode toggle buttons
@@ -6132,6 +6134,7 @@ class WaterFlowApp {
 
     const litersInput = document.getElementById('recJarLiters');
     const cupSizeSelect = document.getElementById('recCupSizeOz');
+    const yieldCupsInput = document.getElementById('recYieldCups');
     const priceInput = document.getElementById('recSellingPrice');
 
     const updateYieldAndBatch = () => {
@@ -6197,6 +6200,31 @@ class WaterFlowApp {
       cupSizeSelect._boundYield = true;
       cupSizeSelect.addEventListener('change', updateYieldAndBatch);
       cupSizeSelect.addEventListener('input', updateYieldAndBatch);
+    }
+    if (yieldCupsInput && !yieldCupsInput._boundYield) {
+      yieldCupsInput._boundYield = true;
+      const handleManualYieldChange = () => {
+        const val = parseInt(yieldCupsInput.value, 10);
+        if (isNaN(val) || val < 1) {
+          this.updateRecipeModalCalculations();
+          return;
+        }
+        this.calculateAutoYield(true);
+        const cupRows = document.querySelectorAll('#singleCupContainer .single-cup-row');
+        let hasValidSingleCup = false;
+        cupRows.forEach(row => {
+          const n = (row.querySelector('.cup-ing-name')?.value || '').trim();
+          const a = parseFloat(row.querySelector('.cup-ing-amount')?.value) || 0;
+          if (n && a > 0) hasValidSingleCup = true;
+        });
+        const batchRows = document.querySelectorAll('#recipeIngredientsContainer .ingredient-row');
+        if (hasValidSingleCup && batchRows.length > 0) {
+          this.syncCupProportionsToBatch(false);
+        }
+        this.updateRecipeModalCalculations();
+      };
+      yieldCupsInput.addEventListener('input', handleManualYieldChange);
+      yieldCupsInput.addEventListener('change', handleManualYieldChange);
     }
     if (priceInput && !priceInput._boundPrice) {
       priceInput._boundPrice = true;
@@ -6344,7 +6372,7 @@ class WaterFlowApp {
     }
 
     // 2. ตัวคูณขยายสูตรลงถัง (Batch Multiplier) ยึดตามจำนวนแก้วที่ชงเสิร์ฟได้จริง (yieldCups เช่น ถัง 5L = 20 แก้ว, ถัง 6L = 24 แก้ว)
-    const yieldCups = this.calculateAutoYield();
+    const yieldCups = this.calculateAutoYield(true);
     const batchScaleMultiplier = yieldCups;
 
     // 3. วนลูปสร้างแถวส่วนผสมของโหลจากสัดส่วน 1 แก้ว
@@ -6537,7 +6565,7 @@ class WaterFlowApp {
     }
   }
 
-  calculateAutoYield() {
+  calculateAutoYield(preserveInput = false) {
     const litersInput = document.getElementById('recJarLiters');
     const liters = litersInput ? (parseFloat(litersInput.value) || 0) : 6;
     const cupOz = parseInt(document.getElementById('recCupSizeOz')?.value) || 16;
@@ -6568,17 +6596,24 @@ class WaterFlowApp {
     const hintText = document.getElementById('recYieldHintText');
     const scaleBadge = document.getElementById('cupScaleCountBadge');
 
-    if (yieldInput && liters > 0) yieldInput.value = calculatedCups;
-    if (scaleBadge && liters > 0) scaleBadge.textContent = calculatedCups;
+    const manualCups = yieldInput ? parseInt(yieldInput.value, 10) : NaN;
+    const activeCups = (preserveInput && !isNaN(manualCups) && manualCups >= 1)
+      ? manualCups
+      : (calculatedCups || (liters === 5 ? 20 : 24));
+
+    if (yieldInput && liters > 0 && !(preserveInput && !isNaN(manualCups) && manualCups >= 1)) {
+      yieldInput.value = activeCups;
+    }
+    if (scaleBadge && liters > 0) scaleBadge.textContent = activeCups;
     if (jarCapacityInput && liters > 0) {
-      jarCapacityInput.value = `โหล/ถัง ${liters} ลิตร (แก้ว ${cupOz} oz ได้ ~${calculatedCups} แก้ว)`;
+      jarCapacityInput.value = `โหล/ถัง ${liters} ลิตร (แก้ว ${cupOz} oz ได้ ~${activeCups} แก้ว)`;
     }
     if (hintText && liters > 0) {
       const displayMl = Math.round(mlPerCup);
-      hintText.textContent = `น้ำชง ${liters} ลิตร (${totalMl.toLocaleString()} ml) เสิร์ฟแก้ว ${cupOz} oz รวมน้ำแข็งเต็มแก้ว (ใช้น้ำชง ${displayMl === 250 ? '250' : '~' + displayMl} ml/แก้ว) ชงเสิร์ฟได้ ~${calculatedCups} แก้ว`;
+      hintText.textContent = `น้ำชง ${liters} ลิตร (${totalMl.toLocaleString()} ml) เสิร์ฟแก้ว ${cupOz} oz รวมน้ำแข็งเต็มแก้ว (ใช้น้ำชง ${displayMl === 250 ? '250' : '~' + displayMl} ml/แก้ว) ชงเสิร์ฟได้ ~${activeCups} แก้ว`;
     }
 
-    return calculatedCups || (liters === 5 ? 20 : 24);
+    return activeCups;
   }
 
   openRecipeExpensePicker(row) {
