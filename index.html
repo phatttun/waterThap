@@ -207,7 +207,8 @@
                     <i data-lucide="calendar"></i>
                     <span>ช่วงเวลา</span>
                   </div>
-                  <div id="dashSingleMonthBox" style="display:inline-flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
+                  <div id="dashSingleMonthBox"
+                    style="display:inline-flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
                     <input type="month" id="dashboardMonthSelect" class="form-input-sm figma-month-input">
                     <span id="dashVacationMonthBadge" class="pill-tag purple-tag"
                       style="display:none; font-size:0.72rem; font-weight:700;">
@@ -244,23 +245,6 @@
                   <input type="month" id="dashRangeStartMonth" class="form-input-sm figma-month-input">
                   <span class="text-muted text-sm">ถึง</span>
                   <input type="month" id="dashRangeEndMonth" class="form-input-sm figma-month-input">
-                </div>
-              </div>
-
-              <!-- Rent Coverage Progress Bar Card -->
-              <div class="figma-pos-card dash-rent-card" id="dashRentCoverageCard">
-                <div class="space-between align-center mb-1">
-                  <div style="font-size:0.8rem; font-weight:700; color:var(--text-main); display:flex; align-items:center; gap:0.35rem;">
-                    <i data-lucide="shield-check" style="width:15px;height:15px;color:var(--primary);"></i>
-                    <span>ความคุ้มค่าเช่าร้าน</span>
-                  </div>
-                  <span id="rentProgressText" style="font-size:0.75rem; font-weight:700; color:#7e22ce;">0%</span>
-                </div>
-                <div class="rent-progress-track"
-                  style="height:8px; background:var(--bg-subtle); border-radius:var(--radius-full); overflow:hidden;">
-                  <div id="rentProgressBar"
-                    style="height:100%; width:0%; background:linear-gradient(90deg, #8b5cf6 0%, #10b981 100%); transition:width 0.4s ease;">
-                  </div>
                 </div>
               </div>
             </div>
@@ -386,6 +370,22 @@
                 <div class="summary-stat-row highlight-box">
                   <span class="text-muted">วันที่ขายดีที่สุด</span>
                   <span class="font-bold text-primary" id="statBestDay">-</span>
+                </div>
+                <!-- Rent Coverage Progress Bar -->
+                <div class="summary-stat-row" id="dashRentCoverageCard" style="flex-direction:column; align-items:stretch; gap:0.45rem;">
+                  <div class="space-between align-center">
+                    <span class="text-muted" style="display:inline-flex; align-items:center; gap:0.35rem;">
+                      <i data-lucide="shield-check" style="width:15px;height:15px;color:var(--primary);"></i>
+                      <span>ความคุ้มค่าเช่าร้าน</span>
+                    </span>
+                    <span id="rentProgressText" style="font-size:0.8rem; font-weight:700; color:#7e22ce;">0%</span>
+                  </div>
+                  <div class="rent-progress-track"
+                    style="height:8px; background:var(--bg-subtle); border-radius:var(--radius-full); overflow:hidden;">
+                    <div id="rentProgressBar"
+                      style="height:100%; width:0%; background:linear-gradient(90deg, #8b5cf6 0%, #10b981 100%); transition:width 0.4s ease;">
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -940,98 +940,129 @@
 
       <!-- TAB 5: CALENDAR -->
       <section id="tab-calendar" class="tab-pane">
-        <!-- Top Floating Month Capsule (Matching Tab 2 Date Capsule) -->
-        <div class="figma-date-capsule mb-3" style="max-width: 680px; margin-left: auto; margin-right: auto;">
-          <button type="button" class="figma-capsule-nav" id="calPrevMonthBtn" aria-label="เดือนก่อนหน้า"
-            title="เดือนก่อนหน้า">
-            <i data-lucide="chevron-left"></i>
-          </button>
-          <div class="figma-capsule-center" id="calTodayBtn" title="แตะเพื่อกลับมาเดือนนี้">
-            <span class="figma-capsule-dot"></span>
-            <span class="figma-capsule-text" id="calCurrentMonthLabel">ตุลาคม 2026</span>
-            <span class="figma-capsule-tag blue">ปฏิทินรายวัน</span>
-          </div>
-          <button type="button" class="figma-capsule-nav" id="calNextMonthBtn" aria-label="เดือนถัดไป"
-            title="เดือนถัดไป">
-            <i data-lucide="chevron-right"></i>
-          </button>
-        </div>
+        <div class="cal-page-container">
 
-        <div class="calendar-layout">
-          <!-- The Calendar Grid -->
-          <div class="card calendar-grid-card">
-            <div class="card-body p-3">
-              <div class="calendar-weekdays">
-                <span>อา.</span>
-                <span>จ.</span>
-                <span>อ.</span>
-                <span>พ.</span>
-                <span>พฤ.</span>
-                <span>ศ.</span>
-                <span>ส.</span>
-              </div>
-              <div class="calendar-days-container" id="calendarDaysGrid">
-                <!-- Days generated by JS -->
-              </div>
-            </div>
-          </div>
-
-          <!-- Day Details Side Panel -->
-          <div class="card day-details-card">
-            <div class="card-header space-between">
-              <div class="card-header-title">
-                <i data-lucide="calendar-check-2"></i>
-                <span id="selectedDayTitle">สรุปวันที่เลือก</span>
-              </div>
-            </div>
-            <div class="card-body" id="selectedDayBody">
-              <div class="day-stats-box">
-                <div class="day-stat-item">
-                  <div class="text-muted text-sm">ยอดขาย</div>
-                  <div class="day-stat-num text-primary" id="calDaySales">฿0</div>
+          <!-- Top Month Switcher & Monthly KPI Summary -->
+          <div class="cal-header-card mb-3">
+            <div class="cal-header-top">
+              <div class="cal-header-title-wrap">
+                <div class="cal-header-icon">
+                  <i data-lucide="calendar-days"></i>
                 </div>
-                <div class="day-stat-item">
-                  <div class="text-muted text-sm">ต้นทุน</div>
-                  <div class="day-stat-num text-amber" id="calDayCost">฿0</div>
-                </div>
-                <div class="day-stat-item">
-                  <div class="text-muted text-sm">กำไร</div>
-                  <div class="day-stat-num text-green" id="calDayProfit">฿0</div>
+                <div>
+                  <h2 class="cal-header-title">ปฏิทินสรุปยอดรายวัน</h2>
+                  <p class="cal-header-sub">ดูยอดขาย–กำไรรายวัน และจัดการวันหยุด</p>
                 </div>
               </div>
 
-              <div class="day-bills-header mt-3">
-                <span class="font-semibold text-sm">รายการขายของวัน:</span>
-              </div>
-              <div class="day-bills-list" id="calDayBillsList">
-                <p class="text-muted text-sm py-4 text-center">ไม่มีรายการขายในวันนี้</p>
-              </div>
-
-              <div class="mt-3">
-                <button class="btn-fastwork w-full btn-sm" id="calBtnAddSaleForThisDay">
-                  <i data-lucide="plus"></i>
-                  <span>บันทึกการขายให้วันนี้</span>
+              <div class="cal-month-switcher">
+                <button type="button" class="cal-nav-btn" id="calPrevMonthBtn" aria-label="เดือนก่อนหน้า" title="เดือนก่อนหน้า">
+                  <i data-lucide="chevron-left"></i>
+                </button>
+                <button type="button" class="cal-month-pill" id="calTodayBtn" title="กลับมาเดือนปัจจุบัน">
+                  <span class="cal-month-dot"></span>
+                  <span id="calCurrentMonthLabel">ตุลาคม 2026</span>
+                </button>
+                <button type="button" class="cal-nav-btn" id="calNextMonthBtn" aria-label="เดือนถัดไป" title="เดือนถัดไป">
+                  <i data-lucide="chevron-right"></i>
                 </button>
               </div>
+            </div>
 
-              <!-- Holiday Management for Selected Day -->
-              <div class="custom-holiday-control-box mt-3 pt-3" style="border-top: 1px dashed var(--border-color);">
-                <div class="space-between align-center mb-2">
-                  <span class="font-semibold text-sm">สถานะวันเปิด/วันหยุด:</span>
-                  <span id="calDayStatusBadge" class="badge-pill-item green-tag"
-                    style="font-size:0.75rem;">วันเปิดเรียนปกติ</span>
+            <div class="cal-month-kpi-strip">
+              <div class="cal-mkpi-item">
+                <span class="cal-mkpi-lbl">วันที่มีรายการขาย</span>
+                <strong class="cal-mkpi-val" id="calMonthDaysCount">0 วัน</strong>
+              </div>
+              <div class="cal-mkpi-item is-blue">
+                <span class="cal-mkpi-lbl">ยอดขายเดือนนี้</span>
+                <strong class="cal-mkpi-val" id="calMonthTotalSales">฿0</strong>
+              </div>
+              <div class="cal-mkpi-item">
+                <span class="cal-mkpi-lbl">ต้นทุนรวมเดือนนี้</span>
+                <strong class="cal-mkpi-val" id="calMonthTotalCost">฿0</strong>
+              </div>
+              <div class="cal-mkpi-item is-green">
+                <span class="cal-mkpi-lbl">กำไรสุทธิเดือนนี้</span>
+                <strong class="cal-mkpi-val" id="calMonthTotalProfit">+฿0</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="cal-workspace-grid">
+            <!-- The Calendar Grid -->
+            <div class="card cal-grid-card">
+              <div class="card-body cal-grid-body">
+                <div class="calendar-weekdays">
+                  <span class="is-weekend">อา.</span>
+                  <span>จ.</span>
+                  <span>อ.</span>
+                  <span>พ.</span>
+                  <span>พฤ.</span>
+                  <span>ศ.</span>
+                  <span class="is-weekend">ส.</span>
                 </div>
-                <div id="calHolidayReasonNote" class="text-muted text-xs mb-2" style="display:none;"></div>
-                <div class="d-flex flex-column gap-2">
-                  <button type="button" class="btn-fastwork w-full btn-sm" id="btnToggleDayHoliday"
-                    style="justify-content:center; background:var(--amber, #f59e0b); border-color:#d97706; color:#ffffff;">
-                    <i data-lucide="calendar-plus" style="width:15px;height:15px;"></i>
-                    <span id="btnToggleHolidayText">+ เพิ่มวันหยุดพิเศษ</span>
+                <div class="calendar-days-container" id="calendarDaysGrid">
+                  <!-- Days generated by JS -->
+                </div>
+                <div class="cal-legend-bar">
+                  <span class="cal-legend-item"><i class="cal-legend-dot is-today"></i>วันนี้</span>
+                  <span class="cal-legend-item"><i class="cal-legend-dot is-vacation"></i>ปิดเทอม</span>
+                  <span class="cal-legend-item"><i class="cal-legend-dot is-custom"></i>หยุดพิเศษ</span>
+                  <span class="cal-legend-item"><i class="cal-legend-dot is-holiday"></i>นักขัตฤกษ์</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Day Details Side Panel -->
+            <div class="card cal-detail-card">
+              <div class="card-header cal-detail-header">
+                <div class="cal-detail-title-wrap">
+                  <i data-lucide="calendar-check-2" class="cal-detail-icon"></i>
+                  <span id="selectedDayTitle">สรุปวันที่เลือก</span>
+                </div>
+                <span id="calDayStatusBadge" class="cal-status-pill is-normal">วันเปิดปกติ</span>
+              </div>
+
+              <div class="card-body cal-detail-body" id="selectedDayBody">
+                <div class="cal-day-kpi-grid">
+                  <div class="cal-dkpi-item">
+                    <span class="cal-dkpi-lbl">ยอดขาย</span>
+                    <strong class="cal-dkpi-val text-primary" id="calDaySales">฿0</strong>
+                  </div>
+                  <div class="cal-dkpi-item">
+                    <span class="cal-dkpi-lbl">ต้นทุน</span>
+                    <strong class="cal-dkpi-val text-amber" id="calDayCost">฿0</strong>
+                  </div>
+                  <div class="cal-dkpi-item is-profit">
+                    <span class="cal-dkpi-lbl">กำไรสุทธิ</span>
+                    <strong class="cal-dkpi-val text-green" id="calDayProfit">฿0</strong>
+                  </div>
+                </div>
+
+                <div id="calHolidayReasonNote" class="cal-holiday-note" style="display:none;"></div>
+
+                <div class="cal-bills-section">
+                  <div class="cal-bills-title">รายละเอียดยอดขาย</div>
+                  <div class="day-bills-list" id="calDayBillsList">
+                    <div class="cal-empty-day">ไม่มีรายการขายในวันนี้</div>
+                  </div>
+                </div>
+
+                <div class="cal-detail-actions">
+                  <button type="button" class="btn-fastwork cal-action-primary" id="calBtnAddSaleForThisDay">
+                    <i data-lucide="plus-circle"></i>
+                    <span>บันทึกการขายให้วันนี้</span>
+                  </button>
+                  <button type="button" class="cal-action-holiday" id="btnToggleDayHoliday">
+                    <i data-lucide="calendar-plus"></i>
+                    <span id="btnToggleHolidayText">ตั้งเป็นวันหยุดพิเศษ</span>
                   </button>
                 </div>
               </div>
             </div>
           </div>
+
         </div>
       </section>
 
@@ -1862,13 +1893,56 @@
                       <input type="number" id="packSellQty" class="form-input font-bold" placeholder="เช่น 20" min="1"
                         step="1" style="height:42px; text-align:center;">
                     </div>
-                    <div>
+                    <div id="packSellSinglePriceWrap">
                       <label class="form-label text-sm font-bold" for="packSellPrice">ราคาขายต่อชิ้น (บาท)</label>
                       <div class="input-with-affix">
                         <span class="affix-left">฿</span>
                         <input type="number" id="packSellPrice" class="form-input font-bold text-primary"
                           placeholder="เช่น 15" min="0" step="0.5" style="height:42px; text-align:center;">
                       </div>
+                    </div>
+                  </div>
+
+                  <!-- รูปแบบราคาขาย: ต่อชิ้น หรือ ขายเป็นชุด (เช่น 2 ชิ้น 5 บาท) -->
+                  <div class="ps-sell-mode-box">
+                    <div class="ps-sell-mode-header">
+                      <span class="ps-sell-mode-lbl">รูปแบบการตั้งราคาขาย</span>
+                      <div class="ps-mat-mode-pills">
+                        <button type="button" id="btnPsSellModeUnit" class="ps-mat-mode-btn active"
+                          onclick="app.setPackSellPriceMode('unit')">ต่อ 1 ชิ้น</button>
+                        <button type="button" id="btnPsSellModeBundle" class="ps-mat-mode-btn"
+                          onclick="app.setPackSellPriceMode('bundle')">ขายเป็นชุด</button>
+                      </div>
+                    </div>
+
+                    <div id="packSellBundleWrap" style="display:none;">
+                      <div class="ps-bundle-presets">
+                        <button type="button" class="ps-bundle-chip" onclick="app.applyPackSellBundlePreset(2, 5)">2
+                          ชิ้น 5฿</button>
+                        <button type="button" class="ps-bundle-chip" onclick="app.applyPackSellBundlePreset(2, 10)">2
+                          ชิ้น 10฿</button>
+                        <button type="button" class="ps-bundle-chip" onclick="app.applyPackSellBundlePreset(3, 10)">3
+                          ชิ้น 10฿</button>
+                        <button type="button" class="ps-bundle-chip" onclick="app.applyPackSellBundlePreset(3, 20)">3
+                          ชิ้น 20฿</button>
+                      </div>
+                      <div class="ps-bundle-inputs-row">
+                        <div class="ps-bundle-field">
+                          <label for="packSellBundlePieces">จำนวน (ชิ้น)</label>
+                          <input type="number" id="packSellBundlePieces" class="form-input font-bold" value="2" min="1"
+                            step="1">
+                        </div>
+                        <span class="ps-bundle-eq">ชิ้นละ / ชุดละ</span>
+                        <div class="ps-bundle-field">
+                          <label for="packSellBundlePrice">ราคาขาย (บาท)</label>
+                          <div class="input-with-affix">
+                            <span class="affix-left">฿</span>
+                            <input type="number" id="packSellBundlePrice" class="form-input font-bold text-primary"
+                              placeholder="เช่น 5" min="0" step="0.5">
+                          </div>
+                        </div>
+                      </div>
+                      <div class="ps-bundle-avg-hint" id="packSellBundleAvgHint">เฉลี่ย ฿0.00 / ชิ้น</div>
                     </div>
                   </div>
                 </div>
@@ -1936,6 +2010,17 @@
                 <!-- สรุปภาพรวม -->
                 <div class="pack-sell-summary-banner" id="packSellSummaryBanner" style="margin-top:0.75rem;"></div>
 
+                <!-- ระบุชื่อสินค้าก่อนบันทึกเข้าสต๊อก -->
+                <div class="ps-product-name-box" style="margin-top:0.85rem;">
+                  <label class="form-label text-sm font-bold" for="packSellProductNameInput"
+                    style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; margin-bottom:0.35rem;">
+                    <span>ชื่อสินค้าในสต๊อก</span>
+                    <span class="text-xs text-muted" style="font-weight:500;">แก้ไขได้ตามต้องการ</span>
+                  </label>
+                  <input type="text" id="packSellProductNameInput" class="form-input font-semibold"
+                    placeholder="ระบบจะตั้งชื่อให้อัตโนมัติ หรือพิมพ์ชื่อสินค้าเอง..." style="height:40px;">
+                </div>
+
                 <!-- ปุ่มบันทึกเข้าสต๊อกร้านค้า -->
                 <div style="display:flex; gap:0.5rem; margin-top:1rem; flex-wrap:wrap;">
                   <button type="button" class="btn-fastwork ds-save-btn" id="btnSavePackSellToStock"
@@ -1968,13 +2053,11 @@
                   <i data-lucide="search"
                     style="position:absolute; left:9px; top:50%; transform:translateY(-50%); width:14px; height:14px; color:#94a3b8; pointer-events:none;"></i>
                   <input type="text" id="packSellHistorySearch" class="form-input-sm"
-                    placeholder="ค้นหาชื่อสินค้า, วัตถุดิบ..."
-                    oninput="app.renderPackSellHistory()" onchange="app.renderPackSellHistory()"
-                    onsearch="app.renderPackSellHistory()"
+                    placeholder="ค้นหาชื่อสินค้า, วัตถุดิบ..." oninput="app.renderPackSellHistory()"
+                    onchange="app.renderPackSellHistory()" onsearch="app.renderPackSellHistory()"
                     style="height:32px; font-size:0.78rem; padding-left:28px; padding-right:24px; width:100%;">
                   <button type="button" id="packSellHistorySearchClearBtn"
-                    onclick="app.clearSearchInput('packSellHistorySearch', 'renderPackSellHistory')"
-                    title="ล้างคำค้นหา"
+                    onclick="app.clearSearchInput('packSellHistorySearch', 'renderPackSellHistory')" title="ล้างคำค้นหา"
                     style="display:none; position:absolute; right:5px; top:50%; transform:translateY(-50%); background:none; border:none; color:#94a3b8; cursor:pointer; font-size:0.8rem; line-height:1; padding:2px 4px;">
                     ✕
                   </button>
@@ -2096,7 +2179,8 @@
                   </div>
                   <span class="ds-collapse-action">
                     <span>ปรับแต่ง</span>
-                    <i data-lucide="chevron-down" id="dsCupConfigChev" style="width:16px;height:16px;transition:transform 0.2s;transform:rotate(-90deg);"></i>
+                    <i data-lucide="chevron-down" id="dsCupConfigChev"
+                      style="width:16px;height:16px;transition:transform 0.2s;transform:rotate(-90deg);"></i>
                   </span>
                 </button>
                 <div class="card-body" id="dsCupConfigBody" style="display:none; padding:0;">

@@ -4577,10 +4577,31 @@ class WaterFlowApp {
   renderCalendar() {
     const calYear = this.currentCalendarDate.getFullYear();
     const calMonth = this.currentCalendarDate.getMonth();
+    const monthPrefix = `${calYear}-${String(calMonth + 1).padStart(2, '0')}`;
 
     const label = document.getElementById('calCurrentMonthLabel');
     if (label) {
       label.textContent = this.formatThaiMonthYear(calYear, calMonth);
+    }
+
+    // Monthly Summary KPIs
+    const monthRecords = (this.data.dailySales || []).filter(d => d && String(d.date || '').startsWith(monthPrefix));
+    const mDays = monthRecords.filter(d => (Number(d.revenue) || 0) > 0 || (Number(d.cost) || 0) > 0).length;
+    const mSales = monthRecords.reduce((s, d) => s + (Number(d.revenue) || 0), 0);
+    const mCost = monthRecords.reduce((s, d) => s + (Number(d.cost) || 0), 0);
+    const mProfit = monthRecords.reduce((s, d) => s + (Number(d.profit) || 0), 0);
+
+    const mDaysEl = document.getElementById('calMonthDaysCount');
+    const mSalesEl = document.getElementById('calMonthTotalSales');
+    const mCostEl = document.getElementById('calMonthTotalCost');
+    const mProfitEl = document.getElementById('calMonthTotalProfit');
+    if (mDaysEl) mDaysEl.textContent = `${mDays} วัน`;
+    if (mSalesEl) mSalesEl.textContent = this.formatCurrency(mSales);
+    if (mCostEl) mCostEl.textContent = this.formatCurrency(mCost);
+    if (mProfitEl) {
+      const isMProfit = mProfit >= 0;
+      mProfitEl.textContent = `${isMProfit ? '+' : '-'}${this.formatCurrency(Math.abs(mProfit))}`;
+      mProfitEl.classList.toggle('is-loss', !isMProfit);
     }
 
     const firstDayIndex = new Date(calYear, calMonth, 1).getDay();
@@ -4597,13 +4618,13 @@ class WaterFlowApp {
       const dayNum = daysInPrevMonth - i;
       cellsHtml += `
         <div class="cal-day-cell inactive">
-          <div class="cal-day-top"><span class="cal-day-number text-muted">${dayNum}</span></div>
+          <div class="cal-day-top"><span class="cal-day-number">${dayNum}</span></div>
         </div>
       `;
     }
 
     for (let day = 1; day <= daysInCurrentMonth; day++) {
-      const dayDateStr = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const dayDateStr = `${monthPrefix}-${String(day).padStart(2, '0')}`;
       const isToday = dayDateStr === todayStr;
       const isSelected = dayDateStr === this.selectedCalendarDayStr;
       const isWk = this.isWeekend(dayDateStr);
@@ -4613,35 +4634,49 @@ class WaterFlowApp {
       const vacationName = isVacation ? this.getVacationPeriodName(dayDateStr) : '';
       const isHol = isPublicHol || !!customHol || isVacation;
 
-      const record = this.data.dailySales.find(d => d.date === dayDateStr);
+      const record = (this.data.dailySales || []).find(d => d.date === dayDateStr);
 
-      let dayTypeBadge = '';
+      let statusDot = '';
       if (isVacation) {
-        dayTypeBadge = `<span class="cal-vacation-badge" title="${this.escapeHtml(vacationName || 'ช่วงปิดเทอม')}">ปิดเทอม</span>`;
+        statusDot = `<span class="cal-cell-dot is-vacation" title="${this.escapeHtml(vacationName || 'ปิดเทอม')}"></span>`;
       } else if (customHol) {
-        dayTypeBadge = `<span class="cal-custom-holiday-badge" title="${this.escapeHtml(customHol.reason || 'วันหยุดพิเศษ')}">หยุดพิเศษ</span>`;
+        statusDot = `<span class="cal-cell-dot is-custom" title="${this.escapeHtml(customHol.reason || 'หยุดพิเศษ')}"></span>`;
       } else if (isPublicHol) {
-        dayTypeBadge = '<span class="cal-holiday-badge" title="วันหยุดนักขัตฤกษ์">วันหยุด</span>';
+        statusDot = `<span class="cal-cell-dot is-holiday" title="วันหยุดนักขัตฤกษ์"></span>`;
+      }
+
+      let metricsHtml = '';
+      if (record) {
+        const profitVal = Number(record.profit) || 0;
+        const isPos = profitVal >= 0;
+        metricsHtml = `
+          <span class="cal-cell-cost">ทุน ฿${Number(record.cost || 0).toLocaleString()}</span>
+          <span class="cal-cell-profit ${isPos ? 'is-pos' : 'is-neg'}">
+            ${isPos ? '+' : '-'}฿${Math.abs(profitVal).toLocaleString()}
+          </span>
+        `;
+      } else if (isVacation) {
+        metricsHtml = `<span class="cal-cell-tag is-vacation">ปิดเทอม</span>`;
+      } else if (customHol) {
+        metricsHtml = `<span class="cal-cell-tag is-custom">หยุดพิเศษ</span>`;
+      } else if (isPublicHol) {
+        metricsHtml = `<span class="cal-cell-tag is-holiday">หยุด</span>`;
       } else if (isWk) {
-        dayTypeBadge = '<span class="cal-weekend-badge" title="วันหยุดเสาร์-อาทิตย์">ส-อา</span>';
+        metricsHtml = `<span class="cal-cell-tag is-wk">ส-อา</span>`;
+      } else {
+        metricsHtml = `<span class="cal-cell-empty">-</span>`;
       }
 
       cellsHtml += `
-        <div class="cal-day-cell ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''} ${isVacation ? 'vacation-day' : ''} ${isWk ? 'weekend-day' : ''} ${isPublicHol ? 'holiday-day' : ''} ${customHol ? 'custom-holiday-day' : ''}" onclick="app.selectCalendarDay('${dayDateStr}')">
+        <button type="button" class="cal-day-cell ${isToday ? 'today' : ''} ${isSelected ? 'selected' : ''} ${isVacation ? 'vacation-day' : ''} ${isWk ? 'weekend-day' : ''} ${isPublicHol ? 'holiday-day' : ''} ${customHol ? 'custom-holiday-day' : ''}" onclick="app.selectCalendarDay('${dayDateStr}')">
           <div class="cal-day-top">
             <span class="cal-day-number">${day}</span>
-            ${dayTypeBadge}
-            ${isToday ? '<span class="cal-today-badge">วันนี้</span>' : ''}
+            ${statusDot}
           </div>
           <div class="cal-day-metrics">
-            ${record ? `
-              <span class="cal-cost-tag">ทุน ฿${record.cost.toLocaleString()}</span>
-              <span class="${record.profit >= 0 ? 'cal-profit-tag' : 'text-danger'}" style="font-weight: 600;">
-                ${record.profit >= 0 ? `+฿${record.profit.toLocaleString()}` : `-฿${Math.abs(record.profit).toLocaleString()}`}
-              </span>
-            ` : (isVacation ? `<span class="text-muted" style="font-size:0.65rem; color:#8b5cf6; font-weight:600;">ปิดเทอม</span>` : (isWk || isHol ? `<span class="text-muted" style="font-size:0.65rem; color:${customHol ? '#ea580c' : '#94a3b8'};">${customHol ? 'หยุดพิเศษ' : 'หยุด'}</span>` : '<span class="text-muted" style="font-size:0.65rem;">-</span>'))}
+            ${metricsHtml}
           </div>
-        </div>
+        </button>
       `;
     }
 
@@ -4654,16 +4689,85 @@ class WaterFlowApp {
     this.renderCalendar();
   }
 
+  parseCalendarNoteItems(noteStr) {
+    if (!noteStr) return { items: [], drinks: [], others: [] };
+    // Split by ", " only outside [...] brackets
+    const parts = [];
+    let buf = '';
+    let depth = 0;
+    for (let i = 0; i < noteStr.length; i++) {
+      const ch = noteStr[i];
+      if (ch === '[') depth++;
+      else if (ch === ']' && depth > 0) depth--;
+      if (depth === 0 && ch === ',' && noteStr[i + 1] === ' ') {
+        if (buf.trim()) parts.push(buf.trim());
+        buf = '';
+        i++; // skip space
+      } else {
+        buf += ch;
+      }
+    }
+    if (buf.trim()) parts.push(buf.trim());
+
+    const itemsMap = new Map();
+    const drinks = [];
+    const others = [];
+
+    parts.forEach(part => {
+      // Match drink sales: 💰 ขายน้ำชง 42 แก้ว [recipes] (กำไร +฿252.06)
+      const drinkMatch = part.match(/^(?:💰\s*)?ขายน้ำชง\s+(\d+)\s*แก้ว(?:\s*\[([^\]]*)\])?\s*\(กำไร\s*([+-]?฿[\d,.]+)\)$/i);
+      if (drinkMatch) {
+        const cups = parseInt(drinkMatch[1], 10) || 0;
+        const recipes = (drinkMatch[2] || '').trim();
+        const profitNum = parseFloat(drinkMatch[3].replace(/[฿,]/g, '')) || 0;
+        drinks.push({ cups, recipes, profit: profitNum });
+        return;
+      }
+
+      // Match product sale: ขาย <name> x<qty> <unit> (กำไร +฿<profit>)
+      const prodMatch = part.match(/^ขาย\s+(.+?)\s+x(\d+(?:\.\d+)?)\s*([^\s(]+)?\s*\(กำไร\s*([+-]?฿[\d,.]+)\)$/i);
+      if (prodMatch) {
+        const name = prodMatch[1].trim();
+        const qty = parseFloat(prodMatch[2]) || 0;
+        const unit = (prodMatch[3] || 'ชิ้น').trim();
+        const profit = parseFloat(prodMatch[4].replace(/[฿,]/g, '')) || 0;
+        const key = `${name.toLowerCase()}__${unit}`;
+        if (itemsMap.has(key)) {
+          const ex = itemsMap.get(key);
+          ex.qty += qty;
+          ex.profit += profit;
+          ex.count += 1;
+        } else {
+          itemsMap.set(key, { name, qty, unit, profit, count: 1 });
+        }
+        return;
+      }
+
+      others.push(part);
+    });
+
+    const items = Array.from(itemsMap.values()).sort((a, b) => b.profit - a.profit);
+    return { items, drinks, others };
+  }
+
+  filterCalendarBreakdown(query) {
+    const q = String(query || '').trim().toLowerCase();
+    document.querySelectorAll('#calDayBillsList .cal-bd-row[data-name]').forEach(row => {
+      const name = (row.dataset.name || '').toLowerCase();
+      row.style.display = (!q || name.includes(q)) ? '' : 'none';
+    });
+  }
+
   renderCalendarDayDetails(dateStr) {
     const isVacation = this.isVacationDay(dateStr);
     const vacationName = isVacation ? this.getVacationPeriodName(dateStr) : '';
 
     const title = document.getElementById('selectedDayTitle');
     if (title) {
-      title.textContent = `ยอดขายวันที่ ${this.formatThaiDate(dateStr)}${isVacation ? ` (${vacationName || 'ปิดเทอม'})` : ''}`;
+      title.textContent = this.formatThaiDate(dateStr);
     }
 
-    const record = this.data.dailySales.find(d => d.date === dateStr);
+    const record = (this.data.dailySales || []).find(d => d.date === dateStr);
     const profit = record ? record.profit : 0;
     const isProfit = profit >= 0;
 
@@ -4673,7 +4777,7 @@ class WaterFlowApp {
     const profitElem = document.getElementById('calDayProfit');
     if (profitElem) {
       profitElem.textContent = record ? (isProfit ? `+${this.formatCurrency(profit)}` : `-${this.formatCurrency(Math.abs(profit))}`) : '฿0';
-      profitElem.className = `day-stat-num ${isProfit ? 'text-green' : 'text-danger'}`;
+      profitElem.className = `cal-dkpi-val ${isProfit ? 'text-green' : 'text-danger'}`;
     }
 
     // Holiday Status and Button Controls in Details Panel
@@ -4686,124 +4790,138 @@ class WaterFlowApp {
     const isPubHol = this.isPublicHoliday(dateStr);
     const customHol = this.getCustomHoliday(dateStr);
 
+    if (toggleBtn) toggleBtn.classList.toggle('is-remove', Boolean(customHol));
+    if (toggleText) toggleText.textContent = customHol ? 'ยกเลิกวันหยุดพิเศษ' : 'ตั้งเป็นวันหยุดพิเศษ';
+
     if (isVacation) {
       if (statusBadge) {
-        statusBadge.className = 'badge-pill-item purple-tag';
-        statusBadge.textContent = `🏖️ ปิดเทอม (${vacationName || 'ช่วงปิดเทอม'})`;
+        statusBadge.className = 'cal-status-pill is-vacation';
+        statusBadge.textContent = vacationName ? `ปิดเทอม · ${vacationName}` : 'ปิดเทอม';
       }
       if (reasonNote) {
         reasonNote.style.display = 'block';
-        reasonNote.innerHTML = `<strong>ช่วงเวลาปิดเทอม:</strong> ${this.escapeHtml(vacationName || 'โรงเรียนปิดภาคเรียน')} (ค่าเช่าร้าน = ฿0)`;
+        reasonNote.textContent = `ช่วงปิดเทอม (${vacationName || 'ปิดภาคเรียน'}) · ค่าเช่าร้าน ฿0`;
       }
-      if (toggleBtn) {
-        toggleBtn.className = 'btn-fastwork w-full btn-sm';
-        toggleBtn.style.color = '#ffffff';
-        toggleBtn.style.background = 'var(--amber, #f59e0b)';
-        toggleBtn.style.borderColor = '#d97706';
-      }
-      if (toggleText) toggleText.textContent = '+ เพิ่มวันหยุดพิเศษ';
     } else if (customHol) {
       if (statusBadge) {
-        statusBadge.className = 'badge-pill-item amber-tag';
-        statusBadge.textContent = 'วันหยุดพิเศษ (กำหนดเอง)';
+        statusBadge.className = 'cal-status-pill is-custom';
+        statusBadge.textContent = 'วันหยุดพิเศษ';
       }
       if (reasonNote) {
         reasonNote.style.display = 'block';
-        reasonNote.innerHTML = `<strong>เหตุผล:</strong> ${this.escapeHtml(customHol.reason || 'โรงเรียนสั่งหยุด/น้ำท่วม/เหตุฉุกเฉิน')} (ค่าเช่าร้านวันขาย = ฿0)`;
+        reasonNote.textContent = `${customHol.reason || 'วันหยุดพิเศษ'} · ค่าเช่าร้าน ฿0`;
       }
-      if (toggleBtn) {
-        toggleBtn.className = 'btn-outline-fastwork w-full btn-sm';
-        toggleBtn.style.color = '#ef4444';
-        toggleBtn.style.background = '#fef2f2';
-        toggleBtn.style.borderColor = '#fecaca';
-      }
-      if (toggleText) toggleText.textContent = 'ยกเลิกวันหยุดพิเศษ (กลับเป็นวันปกติ)';
     } else if (isPubHol) {
       if (statusBadge) {
-        statusBadge.className = 'badge-pill-item red-tag';
-        statusBadge.textContent = 'วันหยุดนักขัตฤกษ์';
+        statusBadge.className = 'cal-status-pill is-holiday';
+        statusBadge.textContent = 'นักขัตฤกษ์';
       }
       if (reasonNote) {
         reasonNote.style.display = 'block';
-        reasonNote.textContent = 'วันหยุดตามปฏิทินราชการ / วันหยุดนักขัตฤกษ์ (ค่าเช่าร้าน = ฿0)';
+        reasonNote.textContent = 'วันหยุดนักขัตฤกษ์ · ค่าเช่าร้าน ฿0';
       }
-      if (toggleBtn) {
-        toggleBtn.className = 'btn-fastwork w-full btn-sm';
-        toggleBtn.style.color = '#ffffff';
-        toggleBtn.style.background = 'var(--amber, #f59e0b)';
-        toggleBtn.style.borderColor = '#d97706';
-      }
-      if (toggleText) toggleText.textContent = '+ เพิ่มวันหยุดพิเศษ';
     } else if (isWk) {
       if (statusBadge) {
-        statusBadge.className = 'badge-pill-item purple-tag';
-        statusBadge.textContent = 'วันหยุดเสาร์-อาทิตย์';
+        statusBadge.className = 'cal-status-pill is-weekend';
+        statusBadge.textContent = 'เสาร์–อาทิตย์';
       }
-      if (reasonNote) {
-        reasonNote.style.display = 'none';
-      }
-      if (toggleBtn) {
-        toggleBtn.className = 'btn-fastwork w-full btn-sm';
-        toggleBtn.style.color = '#ffffff';
-        toggleBtn.style.background = 'var(--amber, #f59e0b)';
-        toggleBtn.style.borderColor = '#d97706';
-      }
-      if (toggleText) toggleText.textContent = '+ เพิ่มวันหยุดพิเศษ';
+      if (reasonNote) reasonNote.style.display = 'none';
     } else {
       if (statusBadge) {
-        statusBadge.className = 'badge-pill-item green-tag';
-        statusBadge.textContent = 'วันเปิดเรียนปกติ';
+        statusBadge.className = 'cal-status-pill is-normal';
+        statusBadge.textContent = 'วันเปิดปกติ';
       }
-      if (reasonNote) {
-        reasonNote.style.display = 'none';
-      }
-      if (toggleBtn) {
-        toggleBtn.className = 'btn-fastwork w-full btn-sm';
-        toggleBtn.style.color = '#ffffff';
-        toggleBtn.style.background = 'var(--amber, #f59e0b)';
-        toggleBtn.style.borderColor = '#d97706';
-      }
-      if (toggleText) toggleText.textContent = '+ เพิ่มวันหยุดพิเศษ';
+      if (reasonNote) reasonNote.style.display = 'none';
     }
 
     const listContainer = document.getElementById('calDayBillsList');
     if (!listContainer) return;
 
     if (!record) {
-      const isHol = isPubHol || !!customHol || isVacation;
-      let emptyMsg = 'ยังไม่ได้บันทึกยอดขายของวันนี้';
-      if (isVacation) emptyMsg = `วันนี้อยู่ในช่วงปิดเทอม: ${vacationName || 'โรงเรียนปิดภาคเรียน'}`;
-      else if (customHol) emptyMsg = `วันนี้ถูกกำหนดเป็นวันหยุดพิเศษ: ${customHol.reason || 'น้ำท่วม/โรงเรียนปิด'}`;
-      else if (isPubHol) emptyMsg = 'วันนี้เป็นวันหยุดนักขัตฤกษ์ / โรงเรียนปิด';
-      else if (isWk) emptyMsg = 'วันหยุดสุดสัปดาห์ (เสาร์-อาทิตย์)';
+      let emptyMsg = 'ยังไม่มีการบันทึกยอดขายในวันนี้';
+      if (isVacation) emptyMsg = 'ช่วงปิดเทอม · ยังไม่มีรายการขาย';
+      else if (customHol) emptyMsg = 'วันหยุดพิเศษ · ยังไม่มีรายการขาย';
+      else if (isPubHol) emptyMsg = 'วันหยุดนักขัตฤกษ์ · ยังไม่มีรายการขาย';
+      else if (isWk) emptyMsg = 'วันหยุดเสาร์–อาทิตย์ · ยังไม่มีรายการขาย';
 
-      listContainer.innerHTML = `<p class="text-muted text-sm py-4 text-center">${this.escapeHtml(emptyMsg)}</p>`;
+      listContainer.innerHTML = `<div class="cal-empty-day">${this.escapeHtml(emptyMsg)}</div>`;
       return;
     }
 
-    let dayStatusText = 'วันเปิดเรียนปกติ';
-    if (isVacation) dayStatusText = `🏖️ ปิดเทอม: ${vacationName || 'ช่วงปิดเทอม'} (ค่าเช่า ฿0)`;
-    else if (customHol) dayStatusText = `วันหยุดพิเศษ: ${customHol.reason || 'น้ำท่วม/โรงเรียนปิด'} (ค่าเช่า ฿0)`;
-    else if (isPubHol) dayStatusText = 'วันหยุดนักขัตฤกษ์ / วันหยุดโรงเรียน (ค่าเช่า ฿0)';
-    else if (isWk) dayStatusText = 'วันหยุดเสาร์-อาทิตย์ โรงเรียนปิด (ค่าเช่า ฿0)';
+    const rentText = record.dailyRent > 0 ? `รวมค่าเช่า ฿${record.dailyRent}` : 'ไม่คิดค่าเช่า';
+    const parsed = this.parseCalendarNoteItems(record.note || '');
+    const hasParsedItems = parsed.items.length > 0 || parsed.drinks.length > 0;
 
+    let breakdownHtml = '';
+    if (hasParsedItems) {
+      const totalDrinkCups = parsed.drinks.reduce((s, d) => s + d.cups, 0);
+      const totalDrinkProfit = parsed.drinks.reduce((s, d) => s + d.profit, 0);
+      const totalItemsCount = parsed.items.length + (parsed.drinks.length > 0 ? 1 : 0);
+
+      const drinkRowHtml = parsed.drinks.length > 0 ? `
+        <div class="cal-bd-row is-drink" data-name="น้ำชง">
+          <div class="cal-bd-left">
+            <span class="cal-bd-name">น้ำชง (${parsed.drinks.length} รอบ)</span>
+            <span class="cal-bd-qty">${totalDrinkCups} แก้ว</span>
+          </div>
+          <span class="cal-bd-profit ${totalDrinkProfit >= 0 ? 'text-green' : 'text-danger'}">
+            ${totalDrinkProfit >= 0 ? '+' : '-'}฿${Math.abs(totalDrinkProfit).toFixed(2)}
+          </span>
+        </div>
+      ` : '';
+
+      const itemRowsHtml = parsed.items.map(it => {
+        const isPos = it.profit >= 0;
+        const qtyDisplay = Number.isInteger(it.qty) ? it.qty : it.qty.toFixed(1);
+        return `
+          <div class="cal-bd-row" data-name="${this.escapeHtml(it.name)}">
+            <div class="cal-bd-left">
+              <span class="cal-bd-name" title="${this.escapeHtml(it.name)}">${this.escapeHtml(it.name)}</span>
+              <span class="cal-bd-qty">${qtyDisplay} ${this.escapeHtml(it.unit)}</span>
+            </div>
+            <span class="cal-bd-profit ${isPos ? 'text-green' : 'text-danger'}">
+              ${isPos ? '+' : '-'}฿${Math.abs(it.profit).toFixed(2)}
+            </span>
+          </div>
+        `;
+      }).join('');
+
+      const otherHtml = parsed.others.length > 0
+        ? `<div class="cal-bd-others">${parsed.others.map(o => this.escapeHtml(o)).join(' · ')}</div>`
+        : '';
+
+      breakdownHtml = `
+        <div class="cal-bd-wrap">
+          <div class="cal-bd-toolbar">
+            <span class="cal-bd-count">สรุปรายการ (${totalItemsCount} ชนิด)</span>
+            ${totalItemsCount > 6 ? `
+              <input type="text" class="cal-bd-search" placeholder="ค้นหาสินค้า..." oninput="app.filterCalendarBreakdown(this.value)">
+            ` : ''}
+          </div>
+          <div class="cal-bd-list">
+            ${drinkRowHtml}
+            ${itemRowsHtml}
+          </div>
+          ${otherHtml}
+        </div>
+      `;
+    } else if (record.note) {
+      breakdownHtml = `<div class="cal-bill-note">${this.escapeHtml(record.note)}</div>`;
+    }
 
     listContainer.innerHTML = `
-      <div class="day-bill-item">
-        <div>
-          <div class="font-bold">ยอดเงินที่ได้ทั้งหมด: ${this.formatCurrency(record.revenue)}</div>
-          <div class="text-muted text-sm">
-            หักต้นทุน: ${this.formatCurrency(record.cost)} 
-            (${record.dailyRent > 0 ? `รวมค่าเช่า ฿${record.dailyRent}` : 'ไม่คิดค่าเช่า'}) &bull; 
-            ${this.escapeHtml(record.note || dayStatusText)}
+      <div class="cal-bill-card is-stacked">
+        <div class="cal-bill-summary-row">
+          <div>
+            <div class="cal-bill-rev">ยอดขาย ${this.formatCurrency(record.revenue)}</div>
+            <div class="cal-bill-meta">ต้นทุน ${this.formatCurrency(record.cost)} (${rentText})</div>
+          </div>
+          <div class="cal-bill-profit ${isProfit ? 'text-green' : 'text-danger'}">
+            <strong>${isProfit ? '+' : '-'}${this.formatCurrency(Math.abs(profit))}</strong>
+            <span>${isProfit ? 'กำไรสุทธิ' : 'ขาดทุน'}</span>
           </div>
         </div>
-        <div class="text-right">
-          <div class="font-bold ${isProfit ? 'text-green' : 'text-danger'}">
-            ${isProfit ? `+${this.formatCurrency(profit)}` : `-${this.formatCurrency(Math.abs(profit))}`}
-          </div>
-          <div class="text-muted text-sm">${isProfit ? 'กำไรสุทธิ' : 'ขาดทุน'}</div>
-        </div>
+        ${breakdownHtml}
       </div>
     `;
   }
@@ -7264,239 +7382,239 @@ class WaterFlowApp {
       let parsedSize = pricing ? pricing.calcSize : (parseFloat(expObj.packSize) || 1);
       let parsedUnit = pricing ? pricing.calcUnit : (expObj.packUnit || 'หน่วย');
 
-        packPriceInput.value = unitPrice;
-        packSizeInput.value = parsedSize;
-        packUnitInput.value = parsedUnit;
-        if (unitLabel) unitLabel.textContent = parsedUnit;
+      packPriceInput.value = unitPrice;
+      packSizeInput.value = parsedSize;
+      packUnitInput.value = parsedUnit;
+      if (unitLabel) unitLabel.textContent = parsedUnit;
 
-        let autoUse = 0;
+      let autoUse = 0;
 
-        const isCurrentlyCupMode = document.getElementById('recMode')?.value === 'cup';
+      const isCurrentlyCupMode = document.getElementById('recMode')?.value === 'cup';
 
-        // ดึงข้อมูลการชงของ 1 แก้วเพื่อนำมาคำนวณสัดส่วนขยาย
-        const jarLiters = parseFloat(document.getElementById('recJarLiters')?.value) || 6;
-        const totalYieldCups = parseInt(document.getElementById('recYieldCups')?.value) || 24;
-        const lowerTitle = title.toLowerCase();
-        const rowName = nameInput.value.toLowerCase();
+      // ดึงข้อมูลการชงของ 1 แก้วเพื่อนำมาคำนวณสัดส่วนขยาย
+      const jarLiters = parseFloat(document.getElementById('recJarLiters')?.value) || 6;
+      const totalYieldCups = parseInt(document.getElementById('recYieldCups')?.value) || 24;
+      const lowerTitle = title.toLowerCase();
+      const rowName = nameInput.value.toLowerCase();
 
-        // ค้นหาแถว 1 แก้วที่ตรงกับวัตถุดิบนี้ เพื่อเอาตัวเลขมาขยายตรงๆ
-        const cupRows = document.querySelectorAll('#singleCupContainer .single-cup-row');
-        let matchedCupAmount = 0;
-        let matchedCupUnit = '';
+      // ค้นหาแถว 1 แก้วที่ตรงกับวัตถุดิบนี้ เพื่อเอาตัวเลขมาขยายตรงๆ
+      const cupRows = document.querySelectorAll('#singleCupContainer .single-cup-row');
+      let matchedCupAmount = 0;
+      let matchedCupUnit = '';
 
-        cupRows.forEach(cRow => {
-          const cName = (cRow.querySelector('.cup-ing-name')?.value || '').toLowerCase();
-          if (cName && (cName.includes(rowName) || rowName.includes(cName) || lowerTitle.includes(cName) || cName.includes(lowerTitle.split(' ')[0]))) {
-            matchedCupAmount = parseFloat(cRow.querySelector('.cup-ing-amount')?.value) || 0;
-            matchedCupUnit = cRow.querySelector('.cup-ing-unit')?.value || '';
-          }
-        });
+      cupRows.forEach(cRow => {
+        const cName = (cRow.querySelector('.cup-ing-name')?.value || '').toLowerCase();
+        if (cName && (cName.includes(rowName) || rowName.includes(cName) || lowerTitle.includes(cName) || cName.includes(lowerTitle.split(' ')[0]))) {
+          matchedCupAmount = parseFloat(cRow.querySelector('.cup-ing-amount')?.value) || 0;
+          matchedCupUnit = cRow.querySelector('.cup-ing-unit')?.value || '';
+        }
+      });
 
-        // คำนวณตัวคูณสเกลโหล (ยึดตามลิตรของถังเป็นหลัก)
-        let singleCupLiquidMl = 0;
-        let hasTeaPowderInCup = false;
-        let hasTeaShotInCup = false;
-        cupRows.forEach(cRow => {
-          const cn = (cRow.querySelector('.cup-ing-name')?.value || '').toLowerCase();
-          const ca = parseFloat(cRow.querySelector('.cup-ing-amount')?.value) || 0;
-          const cu = cRow.querySelector('.cup-ing-unit')?.value || '';
-          if (!cn.includes('แก้ว') && !cn.includes('ฝา') && !cn.includes('หลอด') && cu !== 'ชุด' && cu !== 'ชิ้น') {
-            if (cu === 'ml') {
-              singleCupLiquidMl += ca;
-              if (cn.includes('ชา') || cn.includes('น้ำสกัด') || cn.includes('กาแฟ') || cn.includes('ช็อต')) {
-                hasTeaShotInCup = true;
-              }
-            } else if (cu === 'oz') {
-              singleCupLiquidMl += (ca * 29.57);
-            } else if (cu === 'g') {
-              if (cn.includes('ชา') || cn.includes('กาแฟ') || cn.includes('โกโก้')) {
-                hasTeaPowderInCup = true;
-              }
+      // คำนวณตัวคูณสเกลโหล (ยึดตามลิตรของถังเป็นหลัก)
+      let singleCupLiquidMl = 0;
+      let hasTeaPowderInCup = false;
+      let hasTeaShotInCup = false;
+      cupRows.forEach(cRow => {
+        const cn = (cRow.querySelector('.cup-ing-name')?.value || '').toLowerCase();
+        const ca = parseFloat(cRow.querySelector('.cup-ing-amount')?.value) || 0;
+        const cu = cRow.querySelector('.cup-ing-unit')?.value || '';
+        if (!cn.includes('แก้ว') && !cn.includes('ฝา') && !cn.includes('หลอด') && cu !== 'ชุด' && cu !== 'ชิ้น') {
+          if (cu === 'ml') {
+            singleCupLiquidMl += ca;
+            if (cn.includes('ชา') || cn.includes('น้ำสกัด') || cn.includes('กาแฟ') || cn.includes('ช็อต')) {
+              hasTeaShotInCup = true;
+            }
+          } else if (cu === 'oz') {
+            singleCupLiquidMl += (ca * 29.57);
+          } else if (cu === 'g') {
+            if (cn.includes('ชา') || cn.includes('กาแฟ') || cn.includes('โกโก้')) {
+              hasTeaPowderInCup = true;
             }
           }
-        });
-        // ถ้ามีผงชา (เช่น 18g) แต่ยังไม่ได้ระบุน้ำชาสกัดแยกแถว ให้นับน้ำชาสกัดมาตรฐาน 60 ml
-        if (hasTeaPowderInCup && !hasTeaShotInCup) {
-          singleCupLiquidMl += 100;
         }
-        if (singleCupLiquidMl < 50) singleCupLiquidMl = 250;
-        const batchScale = isCurrentlyCupMode ? 1 : totalYieldCups;
+      });
+      // ถ้ามีผงชา (เช่น 18g) แต่ยังไม่ได้ระบุน้ำชาสกัดแยกแถว ให้นับน้ำชาสกัดมาตรฐาน 60 ml
+      if (hasTeaPowderInCup && !hasTeaShotInCup) {
+        singleCupLiquidMl += 100;
+      }
+      if (singleCupLiquidMl < 50) singleCupLiquidMl = 250;
+      const batchScale = isCurrentlyCupMode ? 1 : totalYieldCups;
 
-        const currentVal = parseFloat(amountInput.value) || 0;
-        const currentInputUnit = amountUnitInput?.value || amountUnit || '';
+      const currentVal = parseFloat(amountInput.value) || 0;
+      const currentInputUnit = amountUnitInput?.value || amountUnit || '';
 
-        // หากผู้ใช้มีกรอกปริมาณและเลือกหน่วยไว้แล้วในแถว ให้เคารพค่านั้นและคำนวณ useAmount ตรงๆ
-        if (currentVal > 0) {
-          syncAmountInputToUseAmount();
-        } else if (lowerTitle.includes('แก้ว') || lowerTitle.includes('ฝา') || lowerTitle.includes('หลอด') || parsedUnit.includes('ใบ') || parsedUnit.includes('ชุด')) {
-          // บรรจุภัณฑ์ แก้ว/ฝา/หลอด: ใช้ตามจำนวนแก้วที่เสิร์ฟจริง (ถ้า 1 แก้ว คือ 1 ชุด)
-          autoUse = isCurrentlyCupMode ? 1 : totalYieldCups;
-          amountInput.value = autoUse;
-          setFixedUnit('ชุด');
-          useAmountInput.value = autoUse || 1;
-          runPackCalc();
-        } else if (matchedCupAmount > 0 && matchedCupUnit === 'oz') {
-          // ถ้ามีสูตร 1 แก้วระบุ oz (เช่น นมสด 1.5 oz, นมข้นหวาน 1 oz, นมข้นจืด 1.5 oz)
-          const ozTotal = Math.round((matchedCupAmount * batchScale) * 10) / 10;
-          amountInput.value = ozTotal;
+      // หากผู้ใช้มีกรอกปริมาณและเลือกหน่วยไว้แล้วในแถว ให้เคารพค่านั้นและคำนวณ useAmount ตรงๆ
+      if (currentVal > 0) {
+        syncAmountInputToUseAmount();
+      } else if (lowerTitle.includes('แก้ว') || lowerTitle.includes('ฝา') || lowerTitle.includes('หลอด') || parsedUnit.includes('ใบ') || parsedUnit.includes('ชุด')) {
+        // บรรจุภัณฑ์ แก้ว/ฝา/หลอด: ใช้ตามจำนวนแก้วที่เสิร์ฟจริง (ถ้า 1 แก้ว คือ 1 ชุด)
+        autoUse = isCurrentlyCupMode ? 1 : totalYieldCups;
+        amountInput.value = autoUse;
+        setFixedUnit('ชุด');
+        useAmountInput.value = autoUse || 1;
+        runPackCalc();
+      } else if (matchedCupAmount > 0 && matchedCupUnit === 'oz') {
+        // ถ้ามีสูตร 1 แก้วระบุ oz (เช่น นมสด 1.5 oz, นมข้นหวาน 1 oz, นมข้นจืด 1.5 oz)
+        const ozTotal = Math.round((matchedCupAmount * batchScale) * 10) / 10;
+        amountInput.value = ozTotal;
+        setFixedUnit('oz');
+
+        if (parsedUnit === 'ml' || parsedUnit === 'มล') {
+          autoUse = Math.round(ozTotal * 29.57 * 10) / 10;
+        } else if (parsedUnit === 'ลิตร' || parsedUnit === 'l' || parsedUnit === 'liter') {
+          autoUse = Math.round(((ozTotal * 29.57) / 1000) * 1000) / 1000;
+        } else if (parsedUnit.includes('กป') || parsedUnit.includes('กระป๋อง')) {
+          autoUse = Math.round((ozTotal / 13) * 100) / 100;
+        } else if (parsedUnit === 'g' || parsedUnit === 'กรัม') {
+          const gPerOz = (lowerTitle.includes('หวาน') || rowName.includes('หวาน')) ? 38.8 : 31;
+          autoUse = Math.round(ozTotal * gPerOz * 10) / 10;
+        } else if (parsedUnit === 'kg' || parsedUnit === 'กก') {
+          const gPerOz = (lowerTitle.includes('หวาน') || rowName.includes('หวาน')) ? 38.8 : 31;
+          autoUse = Math.round(((ozTotal * gPerOz) / 1000) * 1000) / 1000;
+        } else {
+          autoUse = ozTotal;
+        }
+        useAmountInput.value = autoUse || 1;
+        runPackCalc();
+      } else if (matchedCupAmount > 0 && (matchedCupUnit === 'ml' || matchedCupUnit === 'มล')) {
+        const mlTotal = Math.round((matchedCupAmount * batchScale) * 10) / 10;
+        amountInput.value = mlTotal;
+        setFixedUnit('ml');
+
+        if (parsedUnit === 'ml' || parsedUnit === 'มล') {
+          autoUse = mlTotal;
+        } else if (parsedUnit === 'ลิตร' || parsedUnit === 'l' || parsedUnit === 'liter') {
+          autoUse = Math.round((mlTotal / 1000) * 1000) / 1000;
+        } else {
+          autoUse = mlTotal;
+        }
+        useAmountInput.value = autoUse || 1;
+        runPackCalc();
+      } else if (matchedCupAmount > 0 && matchedCupUnit === 'g') {
+        // ถ้ามีสูตร 1 แก้วระบุ g (เช่น ผงชาไทย 18g)
+        const gTotal = Math.round(matchedCupAmount * batchScale);
+        amountInput.value = gTotal;
+        setFixedUnit('g');
+
+        if (parsedUnit === 'g' || parsedUnit === 'กรัม') {
+          autoUse = gTotal;
+        } else if (parsedUnit === 'kg' || parsedUnit === 'กก') {
+          autoUse = Math.round((gTotal / 1000) * 1000) / 1000;
+        } else if (parsedUnit.includes('ถุง') || parsedUnit.includes('ห่อ') || parsedUnit.includes('แพ็ค') || parsedUnit === 'หน่วย' || parsedUnit === '') {
+          const bagSize = (parsedSize > 10 ? parsedSize : 400);
+          autoUse = Math.round((gTotal / bagSize) * 1000) / 1000;
+        } else {
+          autoUse = gTotal;
+        }
+        useAmountInput.value = autoUse || 1;
+        runPackCalc();
+      } else if (matchedCupAmount > 0 && matchedCupUnit === 'ลูก') {
+        // ถ้าสูตรระบุเป็น 'ลูก' (เช่น ผลไม้สด/ผลไม้แช่แข็ง)
+        const pieceTotal = Math.round(matchedCupAmount * (isCurrentlyCupMode ? 1 : totalYieldCups));
+        amountInput.value = pieceTotal;
+        setFixedUnit('ลูก');
+        autoUse = pieceTotal;
+        useAmountInput.value = autoUse || 1;
+        runPackCalc();
+      } else if (matchedCupAmount > 0 && (matchedCupUnit === 'ชิ้น' || matchedCupUnit === 'ชุด')) {
+        const pieceTotal = Math.round(matchedCupAmount * (isCurrentlyCupMode ? 1 : totalYieldCups));
+        amountInput.value = pieceTotal;
+        setFixedUnit(matchedCupUnit);
+        autoUse = pieceTotal;
+        useAmountInput.value = autoUse || 1;
+        runPackCalc();
+      } else if (matchedCupAmount > 0 && (matchedCupUnit === 'ช้อนโต๊ะ' || matchedCupUnit === 'tbsp')) {
+        const tbspTotal = Math.round((matchedCupAmount * batchScale) * 10) / 10;
+        amountInput.value = tbspTotal;
+        setFixedUnit('ช้อนโต๊ะ');
+
+        if (parsedUnit === 'ml' || parsedUnit === 'มล') {
+          autoUse = Math.round(tbspTotal * 15 * 10) / 10;
+        } else if (parsedUnit === 'l' || parsedUnit === 'ลิตร' || parsedUnit === 'liter') {
+          autoUse = Math.round(((tbspTotal * 15) / 1000) * 1000) / 1000;
+        } else if (parsedUnit === 'g' || parsedUnit === 'กรัม') {
+          autoUse = Math.round(tbspTotal * 15 * 10) / 10;
+        } else if (parsedUnit === 'kg' || parsedUnit === 'กก') {
+          autoUse = Math.round(((tbspTotal * 15) / 1000) * 1000) / 1000;
+        } else if (parsedUnit.includes('ถุง') || parsedUnit.includes('ห่อ') || parsedUnit.includes('แพ็ค')) {
+          const bagSize = (parsedSize > 10 ? parsedSize : 400);
+          autoUse = Math.round(((tbspTotal * 15) / bagSize) * 1000) / 1000;
+        } else {
+          autoUse = tbspTotal;
+        }
+        useAmountInput.value = autoUse || 1;
+        runPackCalc();
+      } else {
+        // ถ้าไม่พบการจับคู่กับ 1 แก้วโดยตรง ให้ใช้ fallback ตามชนิดวัตถุดิบ
+        if (lowerTitle.includes('นมจืด') || lowerTitle.includes('นมสด') || lowerTitle.includes('เมจิ')) {
+          const ozPerBatch = 1.5 * batchScale;
+          amountInput.value = ozPerBatch.toFixed(1);
           setFixedUnit('oz');
 
           if (parsedUnit === 'ml' || parsedUnit === 'มล') {
-            autoUse = Math.round(ozTotal * 29.57 * 10) / 10;
+            autoUse = Math.round(ozPerBatch * 29.57 * 10) / 10;
           } else if (parsedUnit === 'ลิตร' || parsedUnit === 'l' || parsedUnit === 'liter') {
-            autoUse = Math.round(((ozTotal * 29.57) / 1000) * 1000) / 1000;
+            autoUse = Math.round(((ozPerBatch * 29.57) / 1000) * 1000) / 1000;
           } else if (parsedUnit.includes('กป') || parsedUnit.includes('กระป๋อง')) {
-            autoUse = Math.round((ozTotal / 13) * 100) / 100;
+            autoUse = Math.round((ozPerBatch / 13) * 100) / 100;
           } else if (parsedUnit === 'g' || parsedUnit === 'กรัม') {
-            const gPerOz = (lowerTitle.includes('หวาน') || rowName.includes('หวาน')) ? 38.8 : 31;
-            autoUse = Math.round(ozTotal * gPerOz * 10) / 10;
+            autoUse = Math.round(ozPerBatch * 31 * 10) / 10;
           } else if (parsedUnit === 'kg' || parsedUnit === 'กก') {
-            const gPerOz = (lowerTitle.includes('หวาน') || rowName.includes('หวาน')) ? 38.8 : 31;
-            autoUse = Math.round(((ozTotal * gPerOz) / 1000) * 1000) / 1000;
+            autoUse = Math.round(((ozPerBatch * 31) / 1000) * 1000) / 1000;
           } else {
-            autoUse = ozTotal;
+            autoUse = Math.round(ozPerBatch * 10) / 10;
           }
-          useAmountInput.value = autoUse || 1;
-          runPackCalc();
-        } else if (matchedCupAmount > 0 && (matchedCupUnit === 'ml' || matchedCupUnit === 'มล')) {
-          const mlTotal = Math.round((matchedCupAmount * batchScale) * 10) / 10;
-          amountInput.value = mlTotal;
-          setFixedUnit('ml');
+        } else if (lowerTitle.includes('นมข้นหวาน') || lowerTitle.includes('นมหวาน')) {
+          const ozPerBatch = 1.0 * batchScale;
+          amountInput.value = ozPerBatch.toFixed(1);
+          setFixedUnit('oz');
 
-          if (parsedUnit === 'ml' || parsedUnit === 'มล') {
-            autoUse = mlTotal;
-          } else if (parsedUnit === 'ลิตร' || parsedUnit === 'l' || parsedUnit === 'liter') {
-            autoUse = Math.round((mlTotal / 1000) * 1000) / 1000;
+          if (parsedUnit.includes('กป') || parsedUnit.includes('กระป๋อง')) {
+            autoUse = Math.round((ozPerBatch / 13) * 100) / 100;
+          } else if (parsedUnit === 'g' || parsedUnit === 'กรัม') {
+            autoUse = Math.round(ozPerBatch * 38.8 * 10) / 10;
+          } else if (parsedUnit === 'kg' || parsedUnit === 'กก') {
+            autoUse = Math.round(((ozPerBatch * 38.8) / 1000) * 1000) / 1000;
           } else {
-            autoUse = mlTotal;
+            autoUse = Math.round(ozPerBatch * 10) / 10;
           }
-          useAmountInput.value = autoUse || 1;
-          runPackCalc();
-        } else if (matchedCupAmount > 0 && matchedCupUnit === 'g') {
-          // ถ้ามีสูตร 1 แก้วระบุ g (เช่น ผงชาไทย 18g)
-          const gTotal = Math.round(matchedCupAmount * batchScale);
-          amountInput.value = gTotal;
+        } else if (lowerTitle.includes('นมข้นจืด') || lowerTitle.includes('คาร์เนชัน')) {
+          const ozPerBatch = 1.5 * batchScale;
+          amountInput.value = ozPerBatch.toFixed(1);
+          setFixedUnit('oz');
+
+          if (parsedUnit.includes('กป') || parsedUnit.includes('กระป๋อง')) {
+            autoUse = Math.round((ozPerBatch / 13) * 100) / 100;
+          } else if (parsedUnit === 'g' || parsedUnit === 'กรัม') {
+            autoUse = Math.round(ozPerBatch * 32 * 10) / 10;
+          } else if (parsedUnit === 'kg' || parsedUnit === 'กก') {
+            autoUse = Math.round(((ozPerBatch * 32) / 1000) * 1000) / 1000;
+          } else {
+            autoUse = Math.round(ozPerBatch * 10) / 10;
+          }
+        } else if (lowerTitle.includes('ชา') || lowerTitle.includes('โกโก้') || lowerTitle.includes('กาแฟ')) {
+          const gPerBatch = Math.round((matchedCupAmount > 0 ? matchedCupAmount : 18) * batchScale);
+          amountInput.value = gPerBatch;
           setFixedUnit('g');
 
           if (parsedUnit === 'g' || parsedUnit === 'กรัม') {
-            autoUse = gTotal;
+            autoUse = gPerBatch;
           } else if (parsedUnit === 'kg' || parsedUnit === 'กก') {
-            autoUse = Math.round((gTotal / 1000) * 1000) / 1000;
+            autoUse = Math.round((gPerBatch / 1000) * 1000) / 1000;
           } else if (parsedUnit.includes('ถุง') || parsedUnit.includes('ห่อ') || parsedUnit.includes('แพ็ค') || parsedUnit === 'หน่วย' || parsedUnit === '') {
             const bagSize = (parsedSize > 10 ? parsedSize : 400);
-            autoUse = Math.round((gTotal / bagSize) * 1000) / 1000;
+            autoUse = Math.round((gPerBatch / bagSize) * 1000) / 1000;
           } else {
-            autoUse = gTotal;
+            autoUse = gPerBatch;
           }
-          useAmountInput.value = autoUse || 1;
-          runPackCalc();
-        } else if (matchedCupAmount > 0 && matchedCupUnit === 'ลูก') {
-          // ถ้าสูตรระบุเป็น 'ลูก' (เช่น ผลไม้สด/ผลไม้แช่แข็ง)
-          const pieceTotal = Math.round(matchedCupAmount * (isCurrentlyCupMode ? 1 : totalYieldCups));
-          amountInput.value = pieceTotal;
-          setFixedUnit('ลูก');
-          autoUse = pieceTotal;
-          useAmountInput.value = autoUse || 1;
-          runPackCalc();
-        } else if (matchedCupAmount > 0 && (matchedCupUnit === 'ชิ้น' || matchedCupUnit === 'ชุด')) {
-          const pieceTotal = Math.round(matchedCupAmount * (isCurrentlyCupMode ? 1 : totalYieldCups));
-          amountInput.value = pieceTotal;
-          setFixedUnit(matchedCupUnit);
-          autoUse = pieceTotal;
-          useAmountInput.value = autoUse || 1;
-          runPackCalc();
-        } else if (matchedCupAmount > 0 && (matchedCupUnit === 'ช้อนโต๊ะ' || matchedCupUnit === 'tbsp')) {
-          const tbspTotal = Math.round((matchedCupAmount * batchScale) * 10) / 10;
-          amountInput.value = tbspTotal;
-          setFixedUnit('ช้อนโต๊ะ');
-
-          if (parsedUnit === 'ml' || parsedUnit === 'มล') {
-            autoUse = Math.round(tbspTotal * 15 * 10) / 10;
-          } else if (parsedUnit === 'l' || parsedUnit === 'ลิตร' || parsedUnit === 'liter') {
-            autoUse = Math.round(((tbspTotal * 15) / 1000) * 1000) / 1000;
-          } else if (parsedUnit === 'g' || parsedUnit === 'กรัม') {
-            autoUse = Math.round(tbspTotal * 15 * 10) / 10;
-          } else if (parsedUnit === 'kg' || parsedUnit === 'กก') {
-            autoUse = Math.round(((tbspTotal * 15) / 1000) * 1000) / 1000;
-          } else if (parsedUnit.includes('ถุง') || parsedUnit.includes('ห่อ') || parsedUnit.includes('แพ็ค')) {
-            const bagSize = (parsedSize > 10 ? parsedSize : 400);
-            autoUse = Math.round(((tbspTotal * 15) / bagSize) * 1000) / 1000;
-          } else {
-            autoUse = tbspTotal;
-          }
-          useAmountInput.value = autoUse || 1;
-          runPackCalc();
         } else {
-          // ถ้าไม่พบการจับคู่กับ 1 แก้วโดยตรง ให้ใช้ fallback ตามชนิดวัตถุดิบ
-          if (lowerTitle.includes('นมจืด') || lowerTitle.includes('นมสด') || lowerTitle.includes('เมจิ')) {
-            const ozPerBatch = 1.5 * batchScale;
-            amountInput.value = ozPerBatch.toFixed(1);
-            setFixedUnit('oz');
-
-            if (parsedUnit === 'ml' || parsedUnit === 'มล') {
-              autoUse = Math.round(ozPerBatch * 29.57 * 10) / 10;
-            } else if (parsedUnit === 'ลิตร' || parsedUnit === 'l' || parsedUnit === 'liter') {
-              autoUse = Math.round(((ozPerBatch * 29.57) / 1000) * 1000) / 1000;
-            } else if (parsedUnit.includes('กป') || parsedUnit.includes('กระป๋อง')) {
-              autoUse = Math.round((ozPerBatch / 13) * 100) / 100;
-            } else if (parsedUnit === 'g' || parsedUnit === 'กรัม') {
-              autoUse = Math.round(ozPerBatch * 31 * 10) / 10;
-            } else if (parsedUnit === 'kg' || parsedUnit === 'กก') {
-              autoUse = Math.round(((ozPerBatch * 31) / 1000) * 1000) / 1000;
-            } else {
-              autoUse = Math.round(ozPerBatch * 10) / 10;
-            }
-          } else if (lowerTitle.includes('นมข้นหวาน') || lowerTitle.includes('นมหวาน')) {
-            const ozPerBatch = 1.0 * batchScale;
-            amountInput.value = ozPerBatch.toFixed(1);
-            setFixedUnit('oz');
-
-            if (parsedUnit.includes('กป') || parsedUnit.includes('กระป๋อง')) {
-              autoUse = Math.round((ozPerBatch / 13) * 100) / 100;
-            } else if (parsedUnit === 'g' || parsedUnit === 'กรัม') {
-              autoUse = Math.round(ozPerBatch * 38.8 * 10) / 10;
-            } else if (parsedUnit === 'kg' || parsedUnit === 'กก') {
-              autoUse = Math.round(((ozPerBatch * 38.8) / 1000) * 1000) / 1000;
-            } else {
-              autoUse = Math.round(ozPerBatch * 10) / 10;
-            }
-          } else if (lowerTitle.includes('นมข้นจืด') || lowerTitle.includes('คาร์เนชัน')) {
-            const ozPerBatch = 1.5 * batchScale;
-            amountInput.value = ozPerBatch.toFixed(1);
-            setFixedUnit('oz');
-
-            if (parsedUnit.includes('กป') || parsedUnit.includes('กระป๋อง')) {
-              autoUse = Math.round((ozPerBatch / 13) * 100) / 100;
-            } else if (parsedUnit === 'g' || parsedUnit === 'กรัม') {
-              autoUse = Math.round(ozPerBatch * 32 * 10) / 10;
-            } else if (parsedUnit === 'kg' || parsedUnit === 'กก') {
-              autoUse = Math.round(((ozPerBatch * 32) / 1000) * 1000) / 1000;
-            } else {
-              autoUse = Math.round(ozPerBatch * 10) / 10;
-            }
-          } else if (lowerTitle.includes('ชา') || lowerTitle.includes('โกโก้') || lowerTitle.includes('กาแฟ')) {
-            const gPerBatch = Math.round((matchedCupAmount > 0 ? matchedCupAmount : 18) * batchScale);
-            amountInput.value = gPerBatch;
-            setFixedUnit('g');
-
-            if (parsedUnit === 'g' || parsedUnit === 'กรัม') {
-              autoUse = gPerBatch;
-            } else if (parsedUnit === 'kg' || parsedUnit === 'กก') {
-              autoUse = Math.round((gPerBatch / 1000) * 1000) / 1000;
-            } else if (parsedUnit.includes('ถุง') || parsedUnit.includes('ห่อ') || parsedUnit.includes('แพ็ค') || parsedUnit === 'หน่วย' || parsedUnit === '') {
-              const bagSize = (parsedSize > 10 ? parsedSize : 400);
-              autoUse = Math.round((gPerBatch / bagSize) * 1000) / 1000;
-            } else {
-              autoUse = gPerBatch;
-            }
-          } else {
-            autoUse = 1;
-            amountInput.value = 1;
-            setFixedUnit(parsedUnit || 'หน่วย');
-          }
-          useAmountInput.value = autoUse || 1;
-          runPackCalc();
+          autoUse = 1;
+          amountInput.value = 1;
+          setFixedUnit(parsedUnit || 'หน่วย');
         }
+        useAmountInput.value = autoUse || 1;
+        runPackCalc();
+      }
     };
     row._applySelectedExpense = applySelectedExpense;
 
@@ -10016,348 +10134,348 @@ class WaterFlowApp {
       if (Array.isArray(l.pkgIds)) l.pkgIds.forEach(id => usedExpIds.add(String(id)));
       if (l.matName) {
         String(l.matName).split(' + ').forEach(n => {
-          const norm = this.normalizeProductName(n);
-          if (norm) usedRawNames.add(norm);
-        });
-      }
-      if (l.pkgName) {
-        String(l.pkgName).split(' + ').forEach(n => {
-          const norm = this.normalizeProductName(n);
-          if (norm) usedRawNames.add(norm);
-        });
-      }
-    });
-
-    if (itemNameNorm && usedRawNames.has(itemNameNorm)) return true;
-
-    const allExpenses = this.data.expenses || [];
-    return allExpenses.some(e => {
-      if (!e || !usedExpIds.has(String(e.id))) return false;
-      if (itemId && e.stockItemId && String(e.stockItemId) === itemId) return true;
-      if (itemNameNorm && e.title && this.normalizeProductName(e.title) === itemNameNorm) return true;
-      return false;
+      const norm = this.normalizeProductName(n);
+      if (norm) usedRawNames.add(norm);
     });
   }
-
-  // รวบรวมข้อมูลกำไรสต๊อกสำหรับวันที่กำหนด
-  getStockProfitDataForDate(targetDateStr) {
-    const logs = this.data.stockLogs || [];
-    const dateLogs = logs.filter(l => l.date === targetDateStr && (l.actionType === 'USE' || l.actionType === 'DIRECT_SET' || Number(l.changeQty) < 0));
-
-    let totalProfit = 0;
-    let totalRevenue = 0;
-    let totalCost = 0;
-    let totalQty = 0;
-    const saleItems = [];
-
-    dateLogs.forEach(log => {
-      // กรองออก: บรรจุภัณฑ์ (PACKAGING), วัตถุดิบ (INGREDIENT), อื่นๆ (OTHER) และวัตถุดิบที่ถูกใช้ในแพ็คขาย
-      if (log.category === 'PACKAGING' || log.category === 'INGREDIENT' || log.category === 'OTHER') return;
-      if (this.isItemUsedAsPackSellRawMaterial({ id: log.itemId, name: log.itemName })) return;
-      if (log.itemId) {
-        const matchItem = (this.data.stockItems || []).find(x => x.id === log.itemId);
-        if (matchItem && (matchItem.category === 'PACKAGING' || matchItem.category === 'INGREDIENT' || matchItem.category === 'OTHER')) return;
-      }
-      if (log.itemName) {
-        const matchItem = (this.data.stockItems || []).find(x => x.name === log.itemName);
-        if (matchItem && (matchItem.category === 'PACKAGING' || matchItem.category === 'INGREDIENT' || matchItem.category === 'OTHER')) return;
-        const lName = log.itemName.toLowerCase();
-        if (lName.includes('แก้ว') || lName.includes('ฝา') || lName.includes('หลอด') || lName.includes('ถุงแก้ว') || lName.includes('ถุงหิ้ว')) return;
-      }
-
-      if (!log.id) {
-        log.id = 'log_' + Date.now() + Math.random().toString(36).substring(2, 5);
-      }
-      const parsed = this.parseProfitInfoFromLog(log);
-      if (parsed !== null) {
-        const qty = Math.abs(Number(log.changeQty) || 0);
-        totalProfit += parsed.profit;
-        totalRevenue += parsed.revenue;
-        totalCost += parsed.cost;
-        totalQty += qty;
-        saleItems.push({
-          id: log.id,
-          time: log.time || '-',
-          itemName: log.itemName,
-          qty: qty,
-          unit: log.unit || 'หน่วย',
-          profit: parsed.profit,
-          revenue: parsed.revenue,
-          cost: parsed.cost,
-          note: log.note || ''
-        });
-      }
+  if(l.pkgName) {
+    String(l.pkgName).split(' + ').forEach(n => {
+      const norm = this.normalizeProductName(n);
+      if (norm) usedRawNames.add(norm);
     });
+  }
+});
 
-    const marginPct = totalRevenue > 0 ? ((totalProfit / totalRevenue) * 100) : 0;
+if (itemNameNorm && usedRawNames.has(itemNameNorm)) return true;
 
-    return {
-      date: targetDateStr,
-      totalProfit: parseFloat(totalProfit.toFixed(2)),
-      totalRevenue: parseFloat(totalRevenue.toFixed(2)),
-      totalCost: parseFloat(totalCost.toFixed(2)),
-      totalQty: totalQty,
-      marginPct: parseFloat(marginPct.toFixed(1)),
-      items: saleItems
-    };
+const allExpenses = this.data.expenses || [];
+return allExpenses.some(e => {
+  if (!e || !usedExpIds.has(String(e.id))) return false;
+  if (itemId && e.stockItemId && String(e.stockItemId) === itemId) return true;
+  if (itemNameNorm && e.title && this.normalizeProductName(e.title) === itemNameNorm) return true;
+  return false;
+});
   }
 
-  // ยกเลิกการเบิก / คืนค่าสต๊อกสินค้าและย้อนคืนกำไร (เผื่อผู้ใช้ป้อนผิดหรือเบิกผิดพลาด)
-  revertStockUse(logId) {
-    if (!logId) return;
-    const logs = this.data.stockLogs || [];
-    const logIndex = logs.findIndex(l => l.id === logId);
-    if (logIndex === -1) {
-      this.showToast('ไม่พบรายการเบิกที่ต้องการคืนค่าในระบบ', 'error');
-      return;
-    }
+// รวบรวมข้อมูลกำไรสต๊อกสำหรับวันที่กำหนด
+getStockProfitDataForDate(targetDateStr) {
+  const logs = this.data.stockLogs || [];
+  const dateLogs = logs.filter(l => l.date === targetDateStr && (l.actionType === 'USE' || l.actionType === 'DIRECT_SET' || Number(l.changeQty) < 0));
 
-    const log = logs[logIndex];
-    const qtyToRestore = Math.abs(Number(log.changeQty) || 0);
-    if (qtyToRestore <= 0) {
-      this.showToast('รายการนี้ไม่มีจำนวนที่ต้องคืนค่า', 'info');
-      return;
-    }
+  let totalProfit = 0;
+  let totalRevenue = 0;
+  let totalCost = 0;
+  let totalQty = 0;
+  const saleItems = [];
 
-    const itemName = log.itemName;
-    const unit = log.unit || 'หน่วย';
-    const logDate = String(log.date || this.formatDate(new Date())).substring(0, 10);
-    const parsed = this.parseProfitInfoFromLog(log);
-
-    // 1. คืนจำนวนสต๊อกสินค้ากลับเข้าคลัง
-    let item = null;
+  dateLogs.forEach(log => {
+    // กรองออก: บรรจุภัณฑ์ (PACKAGING), วัตถุดิบ (INGREDIENT), อื่นๆ (OTHER) และวัตถุดิบที่ถูกใช้ในแพ็คขาย
+    if (log.category === 'PACKAGING' || log.category === 'INGREDIENT' || log.category === 'OTHER') return;
+    if (this.isItemUsedAsPackSellRawMaterial({ id: log.itemId, name: log.itemName })) return;
     if (log.itemId) {
-      item = (this.data.stockItems || []).find(x => x.id === log.itemId);
+      const matchItem = (this.data.stockItems || []).find(x => x.id === log.itemId);
+      if (matchItem && (matchItem.category === 'PACKAGING' || matchItem.category === 'INGREDIENT' || matchItem.category === 'OTHER')) return;
     }
-    if (!item) {
-      item = (this.data.stockItems || []).find(x => x.name === itemName);
-    }
-
-    let newQty = 0;
-    if (item) {
-      item.qty = parseFloat(((Number(item.qty) || 0) + qtyToRestore).toFixed(2));
-      newQty = item.qty;
+    if (log.itemName) {
+      const matchItem = (this.data.stockItems || []).find(x => x.name === log.itemName);
+      if (matchItem && (matchItem.category === 'PACKAGING' || matchItem.category === 'INGREDIENT' || matchItem.category === 'OTHER')) return;
+      const lName = log.itemName.toLowerCase();
+      if (lName.includes('แก้ว') || lName.includes('ฝา') || lName.includes('หลอด') || lName.includes('ถุงแก้ว') || lName.includes('ถุงหิ้ว')) return;
     }
 
-    // 2. ปรับลดยอดขาย ต้นทุน และกำไรใน dailySales ของวันที่เบิก
-    if (parsed && (parsed.revenue > 0 || parsed.cost > 0 || parsed.profit !== 0)) {
-      if (Array.isArray(this.data.dailySales)) {
-        const salesIndex = this.data.dailySales.findIndex(d => String(d.date || '').substring(0, 10) === logDate);
-        if (salesIndex !== -1) {
-          const ex = this.data.dailySales[salesIndex];
-          ex.revenue = Math.max(0, parseFloat(((Number(ex.revenue) || 0) - parsed.revenue).toFixed(2)));
-          ex.materialCost = Math.max(0, parseFloat(((Number(ex.materialCost) || 0) - parsed.cost).toFixed(2)));
-          const dailyRent = Number(ex.dailyRent) || 0;
-          ex.cost = Math.max(0, parseFloat((ex.materialCost + dailyRent).toFixed(2)));
-          ex.profit = parseFloat((ex.revenue - ex.cost).toFixed(2));
+    if (!log.id) {
+      log.id = 'log_' + Date.now() + Math.random().toString(36).substring(2, 5);
+    }
+    const parsed = this.parseProfitInfoFromLog(log);
+    if (parsed !== null) {
+      const qty = Math.abs(Number(log.changeQty) || 0);
+      totalProfit += parsed.profit;
+      totalRevenue += parsed.revenue;
+      totalCost += parsed.cost;
+      totalQty += qty;
+      saleItems.push({
+        id: log.id,
+        time: log.time || '-',
+        itemName: log.itemName,
+        qty: qty,
+        unit: log.unit || 'หน่วย',
+        profit: parsed.profit,
+        revenue: parsed.revenue,
+        cost: parsed.cost,
+        note: log.note || ''
+      });
+    }
+  });
 
-          // ลบคำอธิบายการขายสินค้านี้ออกจาก note ถ้ามี
-          if (ex.note && itemName) {
-            const escapedName = itemName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const notePattern = new RegExp(`(?:,\\s*)?ขาย\\s+${escapedName}\\s+x${qtyToRestore}[^,]*(?:,\\s*)?`);
-            ex.note = ex.note.replace(notePattern, (m, offset, str) => {
-              return (offset > 0 && offset + m.length < str.length) ? ', ' : '';
-            }).replace(/^,\s*|,\s*$/g, '').trim();
-          }
+  const marginPct = totalRevenue > 0 ? ((totalProfit / totalRevenue) * 100) : 0;
 
-          // ถ้าไม่มียอดขายและต้นทุนวัตถุดิบเหลืออยู่ และไม่มี cupCount ให้ลบรายการวันนี้ออก (ไม่ค้างค่าเช่าหรือรายการขายผี)
-          if ((Number(ex.revenue) || 0) === 0 && (Number(ex.materialCost) || 0) === 0 && (!ex.cupCount || ex.cupCount === 0)) {
-            this.data.dailySales.splice(salesIndex, 1);
-          }
+  return {
+    date: targetDateStr,
+    totalProfit: parseFloat(totalProfit.toFixed(2)),
+    totalRevenue: parseFloat(totalRevenue.toFixed(2)),
+    totalCost: parseFloat(totalCost.toFixed(2)),
+    totalQty: totalQty,
+    marginPct: parseFloat(marginPct.toFixed(1)),
+    items: saleItems
+  };
+}
+
+// ยกเลิกการเบิก / คืนค่าสต๊อกสินค้าและย้อนคืนกำไร (เผื่อผู้ใช้ป้อนผิดหรือเบิกผิดพลาด)
+revertStockUse(logId) {
+  if (!logId) return;
+  const logs = this.data.stockLogs || [];
+  const logIndex = logs.findIndex(l => l.id === logId);
+  if (logIndex === -1) {
+    this.showToast('ไม่พบรายการเบิกที่ต้องการคืนค่าในระบบ', 'error');
+    return;
+  }
+
+  const log = logs[logIndex];
+  const qtyToRestore = Math.abs(Number(log.changeQty) || 0);
+  if (qtyToRestore <= 0) {
+    this.showToast('รายการนี้ไม่มีจำนวนที่ต้องคืนค่า', 'info');
+    return;
+  }
+
+  const itemName = log.itemName;
+  const unit = log.unit || 'หน่วย';
+  const logDate = String(log.date || this.formatDate(new Date())).substring(0, 10);
+  const parsed = this.parseProfitInfoFromLog(log);
+
+  // 1. คืนจำนวนสต๊อกสินค้ากลับเข้าคลัง
+  let item = null;
+  if (log.itemId) {
+    item = (this.data.stockItems || []).find(x => x.id === log.itemId);
+  }
+  if (!item) {
+    item = (this.data.stockItems || []).find(x => x.name === itemName);
+  }
+
+  let newQty = 0;
+  if (item) {
+    item.qty = parseFloat(((Number(item.qty) || 0) + qtyToRestore).toFixed(2));
+    newQty = item.qty;
+  }
+
+  // 2. ปรับลดยอดขาย ต้นทุน และกำไรใน dailySales ของวันที่เบิก
+  if (parsed && (parsed.revenue > 0 || parsed.cost > 0 || parsed.profit !== 0)) {
+    if (Array.isArray(this.data.dailySales)) {
+      const salesIndex = this.data.dailySales.findIndex(d => String(d.date || '').substring(0, 10) === logDate);
+      if (salesIndex !== -1) {
+        const ex = this.data.dailySales[salesIndex];
+        ex.revenue = Math.max(0, parseFloat(((Number(ex.revenue) || 0) - parsed.revenue).toFixed(2)));
+        ex.materialCost = Math.max(0, parseFloat(((Number(ex.materialCost) || 0) - parsed.cost).toFixed(2)));
+        const dailyRent = Number(ex.dailyRent) || 0;
+        ex.cost = Math.max(0, parseFloat((ex.materialCost + dailyRent).toFixed(2)));
+        ex.profit = parseFloat((ex.revenue - ex.cost).toFixed(2));
+
+        // ลบคำอธิบายการขายสินค้านี้ออกจาก note ถ้ามี
+        if (ex.note && itemName) {
+          const escapedName = itemName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const notePattern = new RegExp(`(?:,\\s*)?ขาย\\s+${escapedName}\\s+x${qtyToRestore}[^,]*(?:,\\s*)?`);
+          ex.note = ex.note.replace(notePattern, (m, offset, str) => {
+            return (offset > 0 && offset + m.length < str.length) ? ', ' : '';
+          }).replace(/^,\s*|,\s*$/g, '').trim();
+        }
+
+        // ถ้าไม่มียอดขายและต้นทุนวัตถุดิบเหลืออยู่ และไม่มี cupCount ให้ลบรายการวันนี้ออก (ไม่ค้างค่าเช่าหรือรายการขายผี)
+        if ((Number(ex.revenue) || 0) === 0 && (Number(ex.materialCost) || 0) === 0 && (!ex.cupCount || ex.cupCount === 0)) {
+          this.data.dailySales.splice(salesIndex, 1);
         }
       }
     }
-
-    // 3. ลบรายการ log การเบิกเดิมออกจาก stockLogs
-    logs.splice(logIndex, 1);
-
-    // 4. บันทึก Stock Log แจ้งการคืนค่า (RESTOCK) เพื่อเป็นประวัติ
-    this.logStockAction(itemName, 'RESTOCK', qtyToRestore, newQty, unit, `↩️ คืนค่าจากการเบิกผิดพลาด (คืนสต๊อก +${qtyToRestore} ${unit})`, {
-      itemId: item ? item.id : null,
-      isReversal: true
-    });
-
-    // 5. บันทึกข้อมูลและอัปเดตหน้าจอทั้งหมดทันที
-    this.saveData();
-    this.renderStock();
-    this.renderStockProfitCard();
-    this.renderStockHistory();
-    this.renderLowStockAlertView();
-    this.renderDashboard();
-    this.renderTodaySummary(logDate);
-    this.renderCalendar();
-
-    this.showToast(`↩️ คืนค่า "${itemName}" จำนวน ${qtyToRestore} ${unit} กลับเข้าสต๊อกเรียบร้อยแล้ว`, 'success');
   }
 
-  // ยกเลิกการเติมสต๊อก / หักคืนจำนวนสต๊อก (เผื่อผู้ใช้เติมผิดหรือบันทึกซ้ำ)
-  revertStockRestock(logId) {
-    if (!logId) return;
-    const logs = this.data.stockLogs || [];
-    const logIndex = logs.findIndex(l => l.id === logId);
-    if (logIndex === -1) {
-      this.showToast('ไม่พบรายการเติมสต๊อกที่ต้องการคืนค่าในระบบ', 'error');
-      return;
-    }
+  // 3. ลบรายการ log การเบิกเดิมออกจาก stockLogs
+  logs.splice(logIndex, 1);
 
-    const log = logs[logIndex];
-    const qtyToRevert = Math.abs(Number(log.changeQty) || 0);
-    if (qtyToRevert <= 0) {
-      this.showToast('รายการนี้ไม่มีจำนวนที่ต้องคืนค่า', 'info');
-      return;
-    }
+  // 4. บันทึก Stock Log แจ้งการคืนค่า (RESTOCK) เพื่อเป็นประวัติ
+  this.logStockAction(itemName, 'RESTOCK', qtyToRestore, newQty, unit, `↩️ คืนค่าจากการเบิกผิดพลาด (คืนสต๊อก +${qtyToRestore} ${unit})`, {
+    itemId: item ? item.id : null,
+    isReversal: true
+  });
 
-    const itemName = log.itemName;
-    const unit = log.unit || 'หน่วย';
+  // 5. บันทึกข้อมูลและอัปเดตหน้าจอทั้งหมดทันที
+  this.saveData();
+  this.renderStock();
+  this.renderStockProfitCard();
+  this.renderStockHistory();
+  this.renderLowStockAlertView();
+  this.renderDashboard();
+  this.renderTodaySummary(logDate);
+  this.renderCalendar();
 
-    // 1. หักจำนวนสต๊อกที่เติมเกินออก
-    let item = null;
-    if (log.itemId) {
-      item = (this.data.stockItems || []).find(x => x.id === log.itemId);
-    }
-    if (!item) {
-      item = (this.data.stockItems || []).find(x => x.name === itemName);
-    }
+  this.showToast(`↩️ คืนค่า "${itemName}" จำนวน ${qtyToRestore} ${unit} กลับเข้าสต๊อกเรียบร้อยแล้ว`, 'success');
+}
 
-    let newQty = 0;
-    if (item) {
-      item.qty = Math.max(0, parseFloat(((Number(item.qty) || 0) - qtyToRevert).toFixed(2)));
-      newQty = item.qty;
-      if (log.prevUnitCost !== undefined && log.prevUnitCost !== null && !isNaN(Number(log.prevUnitCost))) {
-        item.unitCost = Number(log.prevUnitCost);
-      }
-    }
-
-    // 2. หากมีบิลรายจ่ายที่สร้างคู่กับการเติมสต๊อกด่วน ให้ลบออกด้วย
-    if (log.expenseId && Array.isArray(this.data.expenses)) {
-      const expIdx = this.data.expenses.findIndex(e => e && String(e.id) === String(log.expenseId));
-      if (expIdx !== -1) {
-        this.data.expenses.splice(expIdx, 1);
-      }
-    }
-
-    // 3. ลบรายการ log เติมสต๊อกเดิมออกจาก stockLogs
-    logs.splice(logIndex, 1);
-
-    // 4. บันทึก Stock Log แจ้งการคืนค่า
-    this.logStockAction(itemName, 'USE', -qtyToRevert, newQty, unit, `↩️ คืนค่าจากการเติมสต๊อกผิดพลาด (หักคืน -${qtyToRevert} ${unit})`, {
-      itemId: item ? item.id : null,
-      isReversal: true
-    });
-
-    // 5. บันทึกข้อมูลและอัปเดตหน้าจอทั้งหมดทันที
-    this.saveData();
-    this.syncRecipesWithExpenses();
-    this.renderStock();
-    this.renderStockProfitCard();
-    this.renderStockHistory();
-    this.renderLowStockAlertView();
-    this.renderExpenses();
-    this.renderDashboard();
-
-    this.showToast(`↩️ คืนค่าการเติม "${itemName}" (-${qtyToRevert} ${unit}) เรียบร้อยแล้ว`, 'success');
+// ยกเลิกการเติมสต๊อก / หักคืนจำนวนสต๊อก (เผื่อผู้ใช้เติมผิดหรือบันทึกซ้ำ)
+revertStockRestock(logId) {
+  if (!logId) return;
+  const logs = this.data.stockLogs || [];
+  const logIndex = logs.findIndex(l => l.id === logId);
+  if (logIndex === -1) {
+    this.showToast('ไม่พบรายการเติมสต๊อกที่ต้องการคืนค่าในระบบ', 'error');
+    return;
   }
 
-  // Render Daily Stock Profit Card ในหน้าสต๊อก
-  renderStockProfitCard() {
-    const cardEl = document.getElementById('stockProfitDailyCard');
-    if (!cardEl) return;
+  const log = logs[logIndex];
+  const qtyToRevert = Math.abs(Number(log.changeQty) || 0);
+  if (qtyToRevert <= 0) {
+    this.showToast('รายการนี้ไม่มีจำนวนที่ต้องคืนค่า', 'info');
+    return;
+  }
 
-    if (!this.selectedStockProfitDate) {
-      this.selectedStockProfitDate = this.formatDate(new Date());
+  const itemName = log.itemName;
+  const unit = log.unit || 'หน่วย';
+
+  // 1. หักจำนวนสต๊อกที่เติมเกินออก
+  let item = null;
+  if (log.itemId) {
+    item = (this.data.stockItems || []).find(x => x.id === log.itemId);
+  }
+  if (!item) {
+    item = (this.data.stockItems || []).find(x => x.name === itemName);
+  }
+
+  let newQty = 0;
+  if (item) {
+    item.qty = Math.max(0, parseFloat(((Number(item.qty) || 0) - qtyToRevert).toFixed(2)));
+    newQty = item.qty;
+    if (log.prevUnitCost !== undefined && log.prevUnitCost !== null && !isNaN(Number(log.prevUnitCost))) {
+      item.unitCost = Number(log.prevUnitCost);
     }
+  }
 
-    const todayStr = this.formatDate(new Date());
-    const isToday = (this.selectedStockProfitDate === todayStr);
-
-    // Update Date Controls
-    const datePicker = document.getElementById('stockProfitDatePicker');
-    const labelEl = document.getElementById('stockProfitDateDisplayLabel');
-    const todayBtn = document.getElementById('btnStockProfitToday');
-
-    if (datePicker) datePicker.value = this.selectedStockProfitDate;
-    if (labelEl) {
-      labelEl.textContent = `ประจำวันที่ ${this.formatThaiDate(this.selectedStockProfitDate)} ${isToday ? '(วันนี้)' : ''}`;
+  // 2. หากมีบิลรายจ่ายที่สร้างคู่กับการเติมสต๊อกด่วน ให้ลบออกด้วย
+  if (log.expenseId && Array.isArray(this.data.expenses)) {
+    const expIdx = this.data.expenses.findIndex(e => e && String(e.id) === String(log.expenseId));
+    if (expIdx !== -1) {
+      this.data.expenses.splice(expIdx, 1);
     }
-    if (todayBtn) {
-      if (isToday) {
-        todayBtn.className = 'btn-fastwork btn-sm';
-        todayBtn.style.background = '#059669';
-        todayBtn.style.borderColor = '#059669';
-      } else {
-        todayBtn.className = 'btn-secondary btn-sm';
-        todayBtn.style.background = '';
-        todayBtn.style.borderColor = '';
-      }
+  }
+
+  // 3. ลบรายการ log เติมสต๊อกเดิมออกจาก stockLogs
+  logs.splice(logIndex, 1);
+
+  // 4. บันทึก Stock Log แจ้งการคืนค่า
+  this.logStockAction(itemName, 'USE', -qtyToRevert, newQty, unit, `↩️ คืนค่าจากการเติมสต๊อกผิดพลาด (หักคืน -${qtyToRevert} ${unit})`, {
+    itemId: item ? item.id : null,
+    isReversal: true
+  });
+
+  // 5. บันทึกข้อมูลและอัปเดตหน้าจอทั้งหมดทันที
+  this.saveData();
+  this.syncRecipesWithExpenses();
+  this.renderStock();
+  this.renderStockProfitCard();
+  this.renderStockHistory();
+  this.renderLowStockAlertView();
+  this.renderExpenses();
+  this.renderDashboard();
+
+  this.showToast(`↩️ คืนค่าการเติม "${itemName}" (-${qtyToRevert} ${unit}) เรียบร้อยแล้ว`, 'success');
+}
+
+// Render Daily Stock Profit Card ในหน้าสต๊อก
+renderStockProfitCard() {
+  const cardEl = document.getElementById('stockProfitDailyCard');
+  if (!cardEl) return;
+
+  if (!this.selectedStockProfitDate) {
+    this.selectedStockProfitDate = this.formatDate(new Date());
+  }
+
+  const todayStr = this.formatDate(new Date());
+  const isToday = (this.selectedStockProfitDate === todayStr);
+
+  // Update Date Controls
+  const datePicker = document.getElementById('stockProfitDatePicker');
+  const labelEl = document.getElementById('stockProfitDateDisplayLabel');
+  const todayBtn = document.getElementById('btnStockProfitToday');
+
+  if (datePicker) datePicker.value = this.selectedStockProfitDate;
+  if (labelEl) {
+    labelEl.textContent = `ประจำวันที่ ${this.formatThaiDate(this.selectedStockProfitDate)} ${isToday ? '(วันนี้)' : ''}`;
+  }
+  if (todayBtn) {
+    if (isToday) {
+      todayBtn.className = 'btn-fastwork btn-sm';
+      todayBtn.style.background = '#059669';
+      todayBtn.style.borderColor = '#059669';
+    } else {
+      todayBtn.className = 'btn-secondary btn-sm';
+      todayBtn.style.background = '';
+      todayBtn.style.borderColor = '';
     }
+  }
 
-    // Get Data
-    const data = this.getStockProfitDataForDate(this.selectedStockProfitDate);
+  // Get Data
+  const data = this.getStockProfitDataForDate(this.selectedStockProfitDate);
 
-    // Update Highlights
-    const totalEl = document.getElementById('stockProfitDayTotalVal');
-    const marginEl = document.getElementById('stockProfitDayMarginVal');
-    const revEl = document.getElementById('stockProfitDayRevenueVal');
-    const costEl = document.getElementById('stockProfitDayCostVal');
-    const countEl = document.getElementById('stockProfitDayItemsCountVal');
-    const detailBadge = document.getElementById('stockProfitDayItemsDetailBadge');
-    const listEl = document.getElementById('stockProfitDayItemsList');
+  // Update Highlights
+  const totalEl = document.getElementById('stockProfitDayTotalVal');
+  const marginEl = document.getElementById('stockProfitDayMarginVal');
+  const revEl = document.getElementById('stockProfitDayRevenueVal');
+  const costEl = document.getElementById('stockProfitDayCostVal');
+  const countEl = document.getElementById('stockProfitDayItemsCountVal');
+  const detailBadge = document.getElementById('stockProfitDayItemsDetailBadge');
+  const listEl = document.getElementById('stockProfitDayItemsList');
 
-    if (totalEl) {
-      if (data.totalProfit > 0) {
-        totalEl.textContent = `+${this.formatCurrency(data.totalProfit)}`;
-        totalEl.style.color = '#15803d';
-      } else if (data.totalProfit < 0) {
-        totalEl.textContent = `-${this.formatCurrency(Math.abs(data.totalProfit))}`;
-        totalEl.style.color = '#dc2626';
-      } else {
-        totalEl.textContent = `฿0.00`;
-        totalEl.style.color = 'var(--text-main)';
-      }
+  if (totalEl) {
+    if (data.totalProfit > 0) {
+      totalEl.textContent = `+${this.formatCurrency(data.totalProfit)}`;
+      totalEl.style.color = '#15803d';
+    } else if (data.totalProfit < 0) {
+      totalEl.textContent = `-${this.formatCurrency(Math.abs(data.totalProfit))}`;
+      totalEl.style.color = '#dc2626';
+    } else {
+      totalEl.textContent = `฿0.00`;
+      totalEl.style.color = 'var(--text-main)';
     }
+  }
 
-    if (marginEl) {
-      marginEl.textContent = `${data.marginPct}%`;
-      marginEl.className = data.totalProfit >= 0 ? 'text-success' : 'text-danger';
-    }
+  if (marginEl) {
+    marginEl.textContent = `${data.marginPct}%`;
+    marginEl.className = data.totalProfit >= 0 ? 'text-success' : 'text-danger';
+  }
 
-    const searchInput = document.getElementById('stockProfitDaySearchInput');
-    const searchClearBtn = document.getElementById('stockProfitDaySearchClearBtn');
-    const searchQuery = (searchInput?.value || '').trim().toLowerCase();
-    if (searchClearBtn) {
-      searchClearBtn.style.display = searchQuery ? 'block' : 'none';
-    }
+  const searchInput = document.getElementById('stockProfitDaySearchInput');
+  const searchClearBtn = document.getElementById('stockProfitDaySearchClearBtn');
+  const searchQuery = (searchInput?.value || '').trim().toLowerCase();
+  if (searchClearBtn) {
+    searchClearBtn.style.display = searchQuery ? 'block' : 'none';
+  }
 
-    const filteredItems = searchQuery
-      ? data.items.filter(item => {
-          const name = String(item.itemName || '').toLowerCase();
-          const unit = String(item.unit || '').toLowerCase();
-          const time = String(item.time || '').toLowerCase();
-          return name.includes(searchQuery) || unit.includes(searchQuery) || time.includes(searchQuery);
-        })
-      : data.items;
+  const filteredItems = searchQuery
+    ? data.items.filter(item => {
+      const name = String(item.itemName || '').toLowerCase();
+      const unit = String(item.unit || '').toLowerCase();
+      const time = String(item.time || '').toLowerCase();
+      return name.includes(searchQuery) || unit.includes(searchQuery) || time.includes(searchQuery);
+    })
+    : data.items;
 
-    if (revEl) revEl.textContent = this.formatCurrency(data.totalRevenue);
-    if (costEl) costEl.textContent = this.formatCurrency(data.totalCost);
-    if (countEl) countEl.textContent = `${data.items.length} รายการ`;
-    if (detailBadge) {
-      detailBadge.textContent = searchQuery
-        ? `พบ ${filteredItems.length}/${data.items.length} รายการ`
-        : `รวม ${data.totalQty} ชิ้น/ลัง`;
-    }
+  if (revEl) revEl.textContent = this.formatCurrency(data.totalRevenue);
+  if (costEl) costEl.textContent = this.formatCurrency(data.totalCost);
+  if (countEl) countEl.textContent = `${data.items.length} รายการ`;
+  if (detailBadge) {
+    detailBadge.textContent = searchQuery
+      ? `พบ ${filteredItems.length}/${data.items.length} รายการ`
+      : `รวม ${data.totalQty} ชิ้น/ลัง`;
+  }
 
-    // Render Mini List of Items for the Day
-    if (listEl) {
-      if (data.items.length === 0) {
-        listEl.innerHTML = `
+  // Render Mini List of Items for the Day
+  if (listEl) {
+    if (data.items.length === 0) {
+      listEl.innerHTML = `
           <div class="text-center text-muted py-3 px-2" style="font-size:0.8rem; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:var(--radius-sm); line-height:1.5;">
             <i data-lucide="package-search" style="width:20px; height:20px; color:#94a3b8; display:block; margin:0 auto 4px;"></i>
             ไม่มีรายการเบิกขายน้ำในตู้/ของแพ็คขายในวันที่เลือก<br>
             <span style="font-size:0.75rem; color:#64748b;">(คิดกำไรเฉพาะ <b>น้ำขายในตู้</b> และ <b>ของแพ็คขาย/สำเร็จรูป</b> ไม่รวมบรรจุภัณฑ์และวัตถุดิบ)</span>
           </div>
         `;
-      } else if (filteredItems.length === 0) {
-        listEl.innerHTML = `
+    } else if (filteredItems.length === 0) {
+      listEl.innerHTML = `
           <div class="text-center text-muted py-3 px-2" style="font-size:0.8rem; background:#fffbeb; border:1px dashed #fcd34d; border-radius:var(--radius-sm); line-height:1.5;">
             ไม่พบรายการที่ตรงกับ "${this.escapeHtml(searchInput.value.trim())}"
             <div style="margin-top:0.35rem;">
@@ -10368,11 +10486,11 @@ class WaterFlowApp {
             </div>
           </div>
         `;
-      } else {
-        listEl.innerHTML = filteredItems.map(item => {
-          const profitColor = item.profit >= 0 ? '#15803d' : '#dc2626';
-          const profitSign = item.profit >= 0 ? '+' : '';
-          return `
+    } else {
+      listEl.innerHTML = filteredItems.map(item => {
+        const profitColor = item.profit >= 0 ? '#15803d' : '#dc2626';
+        const profitSign = item.profit >= 0 ? '+' : '';
+        return `
             <div class="stock-day-sale-item">
               <div class="stock-day-item-main">
                 <div class="stock-day-item-title-wrap">
@@ -10395,237 +10513,237 @@ class WaterFlowApp {
               </div>
             </div>
           `;
-        }).join('');
-      }
-      this.refreshLucide();
+      }).join('');
     }
-  }
-
-  // สลับซ่อน/แสดงรายละเอียดกำไรเบิกขายรายวันในหน้าสต๊อก
-  toggleStockProfitDetails() {
-    const body = document.getElementById('stockProfitCardBody');
-    const btn = document.getElementById('btnToggleStockProfitDetails');
-    if (!body) return;
-    const isHidden = body.style.display === 'none';
-    body.style.display = isHidden ? 'block' : 'none';
-    if (btn) {
-      const span = btn.querySelector('span');
-      if (span) span.textContent = isHidden ? 'ซ่อนรายละเอียด ▴' : 'ดูรายละเอียด ▾';
-    }
-  }
-
-  // เปลี่ยนวันที่ดูสรุปกำไร (ย้อนหลัง / ถัดไป)
-  changeStockProfitDate(offset) {
-    if (!this.selectedStockProfitDate) {
-      this.selectedStockProfitDate = this.formatDate(new Date());
-    }
-    const parts = this.selectedStockProfitDate.split('-');
-    if (parts.length === 3) {
-      const d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
-      d.setDate(d.getDate() + offset);
-      this.selectedStockProfitDate = this.formatDate(d);
-      this.renderStockProfitCard();
-      this.refreshLucide();
-    }
-  }
-
-  // ตั้งค่าวันที่ดูสรุปกำไรจาก Date Picker
-  setStockProfitDate(dateStr) {
-    if (!dateStr) return;
-    this.selectedStockProfitDate = dateStr;
-    this.renderStockProfitCard();
     this.refreshLucide();
   }
+}
 
-  // กลับมาดูวันที่ปัจจุบัน (วันนี้)
-  setStockProfitDateToToday() {
+// สลับซ่อน/แสดงรายละเอียดกำไรเบิกขายรายวันในหน้าสต๊อก
+toggleStockProfitDetails() {
+  const body = document.getElementById('stockProfitCardBody');
+  const btn = document.getElementById('btnToggleStockProfitDetails');
+  if (!body) return;
+  const isHidden = body.style.display === 'none';
+  body.style.display = isHidden ? 'block' : 'none';
+  if (btn) {
+    const span = btn.querySelector('span');
+    if (span) span.textContent = isHidden ? 'ซ่อนรายละเอียด ▴' : 'ดูรายละเอียด ▾';
+  }
+}
+
+// เปลี่ยนวันที่ดูสรุปกำไร (ย้อนหลัง / ถัดไป)
+changeStockProfitDate(offset) {
+  if (!this.selectedStockProfitDate) {
     this.selectedStockProfitDate = this.formatDate(new Date());
+  }
+  const parts = this.selectedStockProfitDate.split('-');
+  if (parts.length === 3) {
+    const d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+    d.setDate(d.getDate() + offset);
+    this.selectedStockProfitDate = this.formatDate(d);
     this.renderStockProfitCard();
     this.refreshLucide();
   }
+}
 
-  // เปิด Modal ดูประวัติสรุปกำไรย้อนหลังทั้งหมดแยกรายวัน
-  openStockProfitHistoryModal() {
-    const modal = document.getElementById('stockProfitHistoryModal');
-    if (!modal) return;
+// ตั้งค่าวันที่ดูสรุปกำไรจาก Date Picker
+setStockProfitDate(dateStr) {
+  if (!dateStr) return;
+  this.selectedStockProfitDate = dateStr;
+  this.renderStockProfitCard();
+  this.refreshLucide();
+}
 
-    // Build raw logs with parsed profit info
-    const logs = this.data.stockLogs || [];
-    this._stockProfitRawLogs = [];
+// กลับมาดูวันที่ปัจจุบัน (วันนี้)
+setStockProfitDateToToday() {
+  this.selectedStockProfitDate = this.formatDate(new Date());
+  this.renderStockProfitCard();
+  this.refreshLucide();
+}
 
-    logs.forEach(log => {
-      if (log.actionType === 'USE') {
-        // กรองออก: บรรจุภัณฑ์ (PACKAGING), วัตถุดิบ (INGREDIENT), อื่นๆ (OTHER) และวัตถุดิบที่ถูกใช้ในแพ็คขาย
-        if (log.category === 'PACKAGING' || log.category === 'INGREDIENT' || log.category === 'OTHER') return;
-        if (this.isItemUsedAsPackSellRawMaterial({ id: log.itemId, name: log.itemName })) return;
-        if (log.itemId) {
-          const matchItem = (this.data.stockItems || []).find(x => x.id === log.itemId);
-          if (matchItem && (matchItem.category === 'PACKAGING' || matchItem.category === 'INGREDIENT' || matchItem.category === 'OTHER')) return;
-        }
-        if (log.itemName) {
-          const matchItem = (this.data.stockItems || []).find(x => x.name === log.itemName);
-          if (matchItem && (matchItem.category === 'PACKAGING' || matchItem.category === 'INGREDIENT' || matchItem.category === 'OTHER')) return;
-          const lName = log.itemName.toLowerCase();
-          if (lName.includes('แก้ว') || lName.includes('ฝา') || lName.includes('หลอด') || lName.includes('ถุงแก้ว') || lName.includes('ถุงหิ้ว')) return;
-        }
+// เปิด Modal ดูประวัติสรุปกำไรย้อนหลังทั้งหมดแยกรายวัน
+openStockProfitHistoryModal() {
+  const modal = document.getElementById('stockProfitHistoryModal');
+  if (!modal) return;
 
-        const parsed = this.parseProfitInfoFromLog(log);
-        if (parsed !== null) {
-          this._stockProfitRawLogs.push({
-            date: log.date,
-            itemName: log.itemName || '',
-            profit: parsed.profit,
-            revenue: parsed.revenue,
-            cost: parsed.cost,
-            qty: Math.abs(Number(log.changeQty) || 0),
-            unit: log.unit || '',
-            note: log.note || ''
-          });
-        }
+  // Build raw logs with parsed profit info
+  const logs = this.data.stockLogs || [];
+  this._stockProfitRawLogs = [];
+
+  logs.forEach(log => {
+    if (log.actionType === 'USE') {
+      // กรองออก: บรรจุภัณฑ์ (PACKAGING), วัตถุดิบ (INGREDIENT), อื่นๆ (OTHER) และวัตถุดิบที่ถูกใช้ในแพ็คขาย
+      if (log.category === 'PACKAGING' || log.category === 'INGREDIENT' || log.category === 'OTHER') return;
+      if (this.isItemUsedAsPackSellRawMaterial({ id: log.itemId, name: log.itemName })) return;
+      if (log.itemId) {
+        const matchItem = (this.data.stockItems || []).find(x => x.id === log.itemId);
+        if (matchItem && (matchItem.category === 'PACKAGING' || matchItem.category === 'INGREDIENT' || matchItem.category === 'OTHER')) return;
       }
-    });
+      if (log.itemName) {
+        const matchItem = (this.data.stockItems || []).find(x => x.name === log.itemName);
+        if (matchItem && (matchItem.category === 'PACKAGING' || matchItem.category === 'INGREDIENT' || matchItem.category === 'OTHER')) return;
+        const lName = log.itemName.toLowerCase();
+        if (lName.includes('แก้ว') || lName.includes('ฝา') || lName.includes('หลอด') || lName.includes('ถุงแก้ว') || lName.includes('ถุงหิ้ว')) return;
+      }
 
-    // Reset search/filter
-    const searchEl = document.getElementById('stockProfitHistorySearch');
-    const filterEl = document.getElementById('stockProfitHistoryFilter');
-    const dateEl = document.getElementById('stockProfitHistoryDatePicker');
-    const dateClearEl = document.getElementById('stockProfitHistoryDateClearBtn');
-    if (searchEl) searchEl.value = '';
-    if (filterEl) filterEl.value = 'ALL';
-    if (dateEl) dateEl.value = '';
-    if (dateClearEl) dateClearEl.style.display = 'none';
+      const parsed = this.parseProfitInfoFromLog(log);
+      if (parsed !== null) {
+        this._stockProfitRawLogs.push({
+          date: log.date,
+          itemName: log.itemName || '',
+          profit: parsed.profit,
+          revenue: parsed.revenue,
+          cost: parsed.cost,
+          qty: Math.abs(Number(log.changeQty) || 0),
+          unit: log.unit || '',
+          note: log.note || ''
+        });
+      }
+    }
+  });
 
-    this.filterStockProfitHistory();
-    modal.classList.add('active');
-    this.refreshLucide();
+  // Reset search/filter
+  const searchEl = document.getElementById('stockProfitHistorySearch');
+  const filterEl = document.getElementById('stockProfitHistoryFilter');
+  const dateEl = document.getElementById('stockProfitHistoryDatePicker');
+  const dateClearEl = document.getElementById('stockProfitHistoryDateClearBtn');
+  if (searchEl) searchEl.value = '';
+  if (filterEl) filterEl.value = 'ALL';
+  if (dateEl) dateEl.value = '';
+  if (dateClearEl) dateClearEl.style.display = 'none';
+
+  this.filterStockProfitHistory();
+  modal.classList.add('active');
+  this.refreshLucide();
+}
+
+filterStockProfitHistory() {
+  if (!this._stockProfitRawLogs) return;
+  const searchQuery = (document.getElementById('stockProfitHistorySearch')?.value || '').toLowerCase().trim();
+  const filterVal = document.getElementById('stockProfitHistoryFilter')?.value || 'ALL';
+  const dateFilter = (document.getElementById('stockProfitHistoryDatePicker')?.value || '').trim();
+  const dateClearEl = document.getElementById('stockProfitHistoryDateClearBtn');
+  if (dateClearEl) dateClearEl.style.display = dateFilter ? 'inline-block' : 'none';
+
+  let filtered = [...this._stockProfitRawLogs];
+
+  // Filter by selected date
+  if (dateFilter) {
+    filtered = filtered.filter(r => String(r.date || '').substring(0, 10) === dateFilter);
   }
 
-  filterStockProfitHistory() {
-    if (!this._stockProfitRawLogs) return;
-    const searchQuery = (document.getElementById('stockProfitHistorySearch')?.value || '').toLowerCase().trim();
-    const filterVal = document.getElementById('stockProfitHistoryFilter')?.value || 'ALL';
-    const dateFilter = (document.getElementById('stockProfitHistoryDatePicker')?.value || '').trim();
-    const dateClearEl = document.getElementById('stockProfitHistoryDateClearBtn');
-    if (dateClearEl) dateClearEl.style.display = dateFilter ? 'inline-block' : 'none';
-
-    let filtered = [...this._stockProfitRawLogs];
-
-    // Filter by selected date
-    if (dateFilter) {
-      filtered = filtered.filter(r => String(r.date || '').substring(0, 10) === dateFilter);
-    }
-
-    // Search by item name, date, note, amounts
-    if (searchQuery) {
-      filtered = filtered.filter(r => {
-        const itemName = (r.itemName || '').toLowerCase();
-        const thaiDate = this.formatThaiDate(r.date).toLowerCase();
-        const dateRaw = (r.date || '').toLowerCase();
-        const note = (r.note || '').toLowerCase();
-        const revenue = String(r.revenue || 0);
-        const profit = String(r.profit || 0);
-        const cost = String(r.cost || 0);
-        return itemName.includes(searchQuery) || thaiDate.includes(searchQuery) ||
-          dateRaw.includes(searchQuery) || note.includes(searchQuery) ||
-          revenue.includes(searchQuery) || profit.includes(searchQuery) ||
-          cost.includes(searchQuery);
-      });
-    }
-
-    // Filter by profit/loss
-    if (filterVal === 'PROFIT') {
-      filtered = filtered.filter(r => r.profit >= 0);
-    } else if (filterVal === 'LOSS') {
-      filtered = filtered.filter(r => r.profit < 0);
-    }
-
-    // Aggregate by date
-    const dateMap = {};
-    filtered.forEach(r => {
-      if (!dateMap[r.date]) {
-        dateMap[r.date] = { date: r.date, totalProfit: 0, totalRevenue: 0, totalCost: 0, totalQty: 0, itemsCount: 0, items: [] };
-      }
-      dateMap[r.date].totalProfit += r.profit;
-      dateMap[r.date].totalRevenue += r.revenue;
-      dateMap[r.date].totalCost += r.cost;
-      dateMap[r.date].totalQty += r.qty;
-      dateMap[r.date].itemsCount++;
-      dateMap[r.date].items.push(r);
+  // Search by item name, date, note, amounts
+  if (searchQuery) {
+    filtered = filtered.filter(r => {
+      const itemName = (r.itemName || '').toLowerCase();
+      const thaiDate = this.formatThaiDate(r.date).toLowerCase();
+      const dateRaw = (r.date || '').toLowerCase();
+      const note = (r.note || '').toLowerCase();
+      const revenue = String(r.revenue || 0);
+      const profit = String(r.profit || 0);
+      const cost = String(r.cost || 0);
+      return itemName.includes(searchQuery) || thaiDate.includes(searchQuery) ||
+        dateRaw.includes(searchQuery) || note.includes(searchQuery) ||
+        revenue.includes(searchQuery) || profit.includes(searchQuery) ||
+        cost.includes(searchQuery);
     });
-    const datesList = Object.values(dateMap).sort((a, b) => b.date.localeCompare(a.date));
-
-    // Aggregate by item (for search summary)
-    const itemMap = {};
-    filtered.forEach(r => {
-      const key = (r.itemName || 'ไม่ระบุชื่อ').trim();
-      if (!itemMap[key]) {
-        itemMap[key] = { name: key, totalProfit: 0, totalRevenue: 0, totalCost: 0, totalQty: 0, count: 0 };
-      }
-      itemMap[key].totalProfit += r.profit;
-      itemMap[key].totalRevenue += r.revenue;
-      itemMap[key].totalCost += r.cost;
-      itemMap[key].totalQty += r.qty;
-      itemMap[key].count++;
-    });
-    const itemsList = Object.values(itemMap).sort((a, b) => b.totalProfit - a.totalProfit);
-
-    this.renderStockProfitHistoryTable(datesList, itemsList, searchQuery);
   }
 
-  switchStockProfitHistoryTab(tab) {
-    const dailyEl = document.getElementById('stockProfitHistoryTableBody');
-    const itemsEl = document.getElementById('stockProfitHistoryItemsBody');
-    const btnDaily = document.getElementById('btnSphTabDaily');
-    const btnItems = document.getElementById('btnSphTabItems');
-    const showItems = tab === 'items';
-    if (dailyEl) dailyEl.style.display = showItems ? 'none' : 'flex';
-    if (itemsEl) itemsEl.style.display = showItems ? 'grid' : 'none';
-    if (btnDaily) btnDaily.classList.toggle('active', !showItems);
-    if (btnItems) btnItems.classList.toggle('active', showItems);
+  // Filter by profit/loss
+  if (filterVal === 'PROFIT') {
+    filtered = filtered.filter(r => r.profit >= 0);
+  } else if (filterVal === 'LOSS') {
+    filtered = filtered.filter(r => r.profit < 0);
   }
 
-  renderStockProfitHistoryTable(datesList, itemsList, searchQuery) {
-    const dailyWrap = document.getElementById('stockProfitHistoryTableBody');
-    const itemsWrap = document.getElementById('stockProfitHistoryItemsBody');
-    if (!dailyWrap) return;
-
-    // Summary totals
-    let allTimeProfit = 0;
-    let allTimeRevenue = 0;
-    datesList.forEach(d => {
-      allTimeProfit += d.totalProfit;
-      allTimeRevenue += d.totalRevenue;
-    });
-
-    const allProfitEl = document.getElementById('stockProfitHistAllTimeProfit');
-    const allRevEl = document.getElementById('stockProfitHistAllTimeRevenue');
-    const allDaysEl = document.getElementById('stockProfitHistTotalDays');
-
-    if (allProfitEl) {
-      allProfitEl.textContent = `${allTimeProfit >= 0 ? '+' : ''}${this.formatCurrency(allTimeProfit)}`;
-      allProfitEl.style.color = allTimeProfit >= 0 ? '#15803d' : '#dc2626';
+  // Aggregate by date
+  const dateMap = {};
+  filtered.forEach(r => {
+    if (!dateMap[r.date]) {
+      dateMap[r.date] = { date: r.date, totalProfit: 0, totalRevenue: 0, totalCost: 0, totalQty: 0, itemsCount: 0, items: [] };
     }
-    if (allRevEl) allRevEl.textContent = this.formatCurrency(allTimeRevenue);
-    if (allDaysEl) allDaysEl.textContent = `${datesList.length} วัน`;
+    dateMap[r.date].totalProfit += r.profit;
+    dateMap[r.date].totalRevenue += r.revenue;
+    dateMap[r.date].totalCost += r.cost;
+    dateMap[r.date].totalQty += r.qty;
+    dateMap[r.date].itemsCount++;
+    dateMap[r.date].items.push(r);
+  });
+  const datesList = Object.values(dateMap).sort((a, b) => b.date.localeCompare(a.date));
 
-    // Render Tab 1: Clean responsive day cards (no horizontal table scroll)
-    if (datesList.length === 0) {
-      dailyWrap.innerHTML = `
+  // Aggregate by item (for search summary)
+  const itemMap = {};
+  filtered.forEach(r => {
+    const key = (r.itemName || 'ไม่ระบุชื่อ').trim();
+    if (!itemMap[key]) {
+      itemMap[key] = { name: key, totalProfit: 0, totalRevenue: 0, totalCost: 0, totalQty: 0, count: 0 };
+    }
+    itemMap[key].totalProfit += r.profit;
+    itemMap[key].totalRevenue += r.revenue;
+    itemMap[key].totalCost += r.cost;
+    itemMap[key].totalQty += r.qty;
+    itemMap[key].count++;
+  });
+  const itemsList = Object.values(itemMap).sort((a, b) => b.totalProfit - a.totalProfit);
+
+  this.renderStockProfitHistoryTable(datesList, itemsList, searchQuery);
+}
+
+switchStockProfitHistoryTab(tab) {
+  const dailyEl = document.getElementById('stockProfitHistoryTableBody');
+  const itemsEl = document.getElementById('stockProfitHistoryItemsBody');
+  const btnDaily = document.getElementById('btnSphTabDaily');
+  const btnItems = document.getElementById('btnSphTabItems');
+  const showItems = tab === 'items';
+  if (dailyEl) dailyEl.style.display = showItems ? 'none' : 'flex';
+  if (itemsEl) itemsEl.style.display = showItems ? 'grid' : 'none';
+  if (btnDaily) btnDaily.classList.toggle('active', !showItems);
+  if (btnItems) btnItems.classList.toggle('active', showItems);
+}
+
+renderStockProfitHistoryTable(datesList, itemsList, searchQuery) {
+  const dailyWrap = document.getElementById('stockProfitHistoryTableBody');
+  const itemsWrap = document.getElementById('stockProfitHistoryItemsBody');
+  if (!dailyWrap) return;
+
+  // Summary totals
+  let allTimeProfit = 0;
+  let allTimeRevenue = 0;
+  datesList.forEach(d => {
+    allTimeProfit += d.totalProfit;
+    allTimeRevenue += d.totalRevenue;
+  });
+
+  const allProfitEl = document.getElementById('stockProfitHistAllTimeProfit');
+  const allRevEl = document.getElementById('stockProfitHistAllTimeRevenue');
+  const allDaysEl = document.getElementById('stockProfitHistTotalDays');
+
+  if (allProfitEl) {
+    allProfitEl.textContent = `${allTimeProfit >= 0 ? '+' : ''}${this.formatCurrency(allTimeProfit)}`;
+    allProfitEl.style.color = allTimeProfit >= 0 ? '#15803d' : '#dc2626';
+  }
+  if (allRevEl) allRevEl.textContent = this.formatCurrency(allTimeRevenue);
+  if (allDaysEl) allDaysEl.textContent = `${datesList.length} วัน`;
+
+  // Render Tab 1: Clean responsive day cards (no horizontal table scroll)
+  if (datesList.length === 0) {
+    dailyWrap.innerHTML = `
         <div class="figma-tx-empty" style="padding:2rem 1rem;">
           <div class="figma-tx-empty-icon"><i data-lucide="inbox"></i></div>
           <div class="figma-tx-empty-title">${this._stockProfitRawLogs && this._stockProfitRawLogs.length > 0 ? 'ไม่พบรายการที่ตรงกับเงื่อนไข' : 'ยังไม่มีประวัติการเบิกขาย'}</div>
           <div class="figma-tx-empty-desc">ลองเปลี่ยนวันที่หรือคำค้นหา</div>
         </div>
       `;
-    } else {
-      const todayStr = this.formatDate(new Date());
-      dailyWrap.innerHTML = datesList.map(row => {
-        const isCurrentSelected = (row.date === this.selectedStockProfitDate);
-        const isProfit = row.totalProfit >= 0;
-        const profitColor = isProfit ? '#15803d' : '#dc2626';
-        const profitSign = isProfit ? '+' : '';
+  } else {
+    const todayStr = this.formatDate(new Date());
+    dailyWrap.innerHTML = datesList.map(row => {
+      const isCurrentSelected = (row.date === this.selectedStockProfitDate);
+      const isProfit = row.totalProfit >= 0;
+      const profitColor = isProfit ? '#15803d' : '#dc2626';
+      const profitSign = isProfit ? '+' : '';
 
-        return `
+      return `
           <div class="sph-day-card ${isCurrentSelected ? 'is-selected' : ''}">
             <div class="sph-day-left">
               <div class="sph-day-date-row">
@@ -10650,22 +10768,22 @@ class WaterFlowApp {
             </div>
           </div>
         `;
-      }).join('');
-    }
+    }).join('');
+  }
 
-    // Render Tab 2: Items breakdown grid
-    if (itemsWrap) {
-      if (!itemsList || itemsList.length === 0) {
-        itemsWrap.innerHTML = `
+  // Render Tab 2: Items breakdown grid
+  if (itemsWrap) {
+    if (!itemsList || itemsList.length === 0) {
+      itemsWrap.innerHTML = `
           <div class="figma-tx-empty" style="padding:2rem 1rem; grid-column:1 / -1;">
             <div class="figma-tx-empty-icon"><i data-lucide="package"></i></div>
             <div class="figma-tx-empty-title">ไม่มีรายการสินค้า</div>
           </div>
         `;
-      } else {
-        itemsWrap.innerHTML = itemsList.map(item => {
-          const isProfit = item.totalProfit >= 0;
-          return `
+    } else {
+      itemsWrap.innerHTML = itemsList.map(item => {
+        const isProfit = item.totalProfit >= 0;
+        return `
             <div class="sph-item-card ${isProfit ? 'is-profit' : 'is-loss'}">
               <div class="sph-item-name" title="${this.escapeHtml(item.name)}">${this.escapeHtml(item.name)}</div>
               <div class="sph-item-mid">
@@ -10678,127 +10796,127 @@ class WaterFlowApp {
               </div>
             </div>
           `;
-        }).join('');
-      }
-    }
-
-    this.refreshLucide();
-  }
-
-  // เลือกวันจากตารางประวัติกำไร แล้วนำไปแสดงบนการ์ดหน้าสต๊อกทันที
-  selectDateFromProfitHistory(dateStr) {
-    this.selectedStockProfitDate = dateStr;
-    this.renderStockProfitCard();
-    document.getElementById('stockProfitHistoryModal')?.classList.remove('active');
-    this.refreshLucide();
-
-    // เลื่อนหน้าจอไปที่การ์ดกำไรอย่างนุ่มนวล
-    const cardEl = document.getElementById('stockProfitDailyCard');
-    if (cardEl) {
-      cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }).join('');
     }
   }
 
-  renderStockHistory() {
-    const tbody = document.getElementById('stockHistoryTableBody');
-    const badge = document.getElementById('stockLogsCountBadge');
-    const typeFilter = document.getElementById('stockLogTypeFilter')?.value || 'ALL';
-    const dateFilterInput = document.getElementById('stockLogDateFilter');
-    const dateClearBtn = document.getElementById('stockLogDateClearBtn');
-    const dateFilter = (dateFilterInput?.value || '').trim();
-    if (dateClearBtn) {
-      dateClearBtn.style.display = dateFilter ? 'inline-block' : 'none';
+  this.refreshLucide();
+}
+
+// เลือกวันจากตารางประวัติกำไร แล้วนำไปแสดงบนการ์ดหน้าสต๊อกทันที
+selectDateFromProfitHistory(dateStr) {
+  this.selectedStockProfitDate = dateStr;
+  this.renderStockProfitCard();
+  document.getElementById('stockProfitHistoryModal')?.classList.remove('active');
+  this.refreshLucide();
+
+  // เลื่อนหน้าจอไปที่การ์ดกำไรอย่างนุ่มนวล
+  const cardEl = document.getElementById('stockProfitDailyCard');
+  if (cardEl) {
+    cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
+
+renderStockHistory() {
+  const tbody = document.getElementById('stockHistoryTableBody');
+  const badge = document.getElementById('stockLogsCountBadge');
+  const typeFilter = document.getElementById('stockLogTypeFilter')?.value || 'ALL';
+  const dateFilterInput = document.getElementById('stockLogDateFilter');
+  const dateClearBtn = document.getElementById('stockLogDateClearBtn');
+  const dateFilter = (dateFilterInput?.value || '').trim();
+  if (dateClearBtn) {
+    dateClearBtn.style.display = dateFilter ? 'inline-block' : 'none';
+  }
+  const searchInput = document.getElementById('stockLogSearchInput');
+  const searchClearBtn = document.getElementById('stockLogSearchClearBtn');
+  const searchQuery = (searchInput?.value || '').trim().toLowerCase();
+  if (searchClearBtn) {
+    searchClearBtn.style.display = searchQuery ? 'block' : 'none';
+  }
+  if (!tbody) return;
+
+  const allLogs = this.data.stockLogs || [];
+  let logs = allLogs;
+
+  if (dateFilter) {
+    logs = logs.filter(l => String(l.date || '').substring(0, 10) === dateFilter);
+  }
+
+  const isExpenseAddLog = (log) => {
+    if (!log) return false;
+    if (log.actionType === 'EXPENSE_ADD') return true;
+    if (log.expenseId) return true;
+    const noteStr = String(log.note || '');
+    return noteStr.includes('จากบิลซื้อ') || noteStr.includes('บันทึกต้นทุน');
+  };
+
+  if (typeFilter !== 'ALL') {
+    if (typeFilter === 'EXPENSE_ADD') {
+      logs = logs.filter(l => isExpenseAddLog(l));
+    } else {
+      logs = logs.filter(l => l.actionType === typeFilter);
     }
-    const searchInput = document.getElementById('stockLogSearchInput');
-    const searchClearBtn = document.getElementById('stockLogSearchClearBtn');
-    const searchQuery = (searchInput?.value || '').trim().toLowerCase();
-    if (searchClearBtn) {
-      searchClearBtn.style.display = searchQuery ? 'block' : 'none';
-    }
-    if (!tbody) return;
+  }
 
-    const allLogs = this.data.stockLogs || [];
-    let logs = allLogs;
+  if (searchQuery) {
+    logs = logs.filter(l => {
+      const itemName = String(l.itemName || '').toLowerCase();
+      const note = String(l.note || '').toLowerCase();
+      const unit = String(l.unit || '').toLowerCase();
+      const dateStr = String(l.date || '').toLowerCase();
+      const thaiDate = String(this.formatThaiDate(l.date) || '').toLowerCase();
+      return itemName.includes(searchQuery) ||
+        note.includes(searchQuery) ||
+        unit.includes(searchQuery) ||
+        dateStr.includes(searchQuery) ||
+        thaiDate.includes(searchQuery);
+    });
+  }
 
-    if (dateFilter) {
-      logs = logs.filter(l => String(l.date || '').substring(0, 10) === dateFilter);
-    }
+  if (badge) {
+    badge.textContent = (searchQuery || typeFilter !== 'ALL' || dateFilter)
+      ? `${logs.length} / ${allLogs.length} รายการ`
+      : `${allLogs.length} รายการ`;
+  }
 
-    const isExpenseAddLog = (log) => {
-      if (!log) return false;
-      if (log.actionType === 'EXPENSE_ADD') return true;
-      if (log.expenseId) return true;
-      const noteStr = String(log.note || '');
-      return noteStr.includes('จากบิลซื้อ') || noteStr.includes('บันทึกต้นทุน');
-    };
-
-    if (typeFilter !== 'ALL') {
-      if (typeFilter === 'EXPENSE_ADD') {
-        logs = logs.filter(l => isExpenseAddLog(l));
-      } else {
-        logs = logs.filter(l => l.actionType === typeFilter);
-      }
-    }
-
-    if (searchQuery) {
-      logs = logs.filter(l => {
-        const itemName = String(l.itemName || '').toLowerCase();
-        const note = String(l.note || '').toLowerCase();
-        const unit = String(l.unit || '').toLowerCase();
-        const dateStr = String(l.date || '').toLowerCase();
-        const thaiDate = String(this.formatThaiDate(l.date) || '').toLowerCase();
-        return itemName.includes(searchQuery) ||
-          note.includes(searchQuery) ||
-          unit.includes(searchQuery) ||
-          dateStr.includes(searchQuery) ||
-          thaiDate.includes(searchQuery);
-      });
-    }
-
-    if (badge) {
-      badge.textContent = (searchQuery || typeFilter !== 'ALL' || dateFilter)
-        ? `${logs.length} / ${allLogs.length} รายการ`
-        : `${allLogs.length} รายการ`;
-    }
-
-    if (logs.length === 0) {
-      tbody.innerHTML = `
+  if (logs.length === 0) {
+    tbody.innerHTML = `
         <tr>
           <td colspan="6" class="text-center text-muted py-4">
             ยังไม่มีประวัติการเบิก-ตัดสต๊อกในหมวดนี้ (เมื่อมีการกด + / - หรือพิมพ์ปรับยอด ระบบจะบันทึกอัตโนมัติ)
           </td>
         </tr>
       `;
-      this.refreshLucide();
-      return;
-    }
+    this.refreshLucide();
+    return;
+  }
 
-    const sortedLogs = [...logs].sort((a, b) => {
-      const dateA = String(a.date || '').substring(0, 10);
-      const dateB = String(b.date || '').substring(0, 10);
-      if (dateB !== dateA) return dateB.localeCompare(dateA);
-      const timeA = String(a.time || '00:00');
-      const timeB = String(b.time || '00:00');
-      if (timeB !== timeA) return timeB.localeCompare(timeA);
-      return (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0);
-    });
+  const sortedLogs = [...logs].sort((a, b) => {
+    const dateA = String(a.date || '').substring(0, 10);
+    const dateB = String(b.date || '').substring(0, 10);
+    if (dateB !== dateA) return dateB.localeCompare(dateA);
+    const timeA = String(a.time || '00:00');
+    const timeB = String(b.time || '00:00');
+    if (timeB !== timeA) return timeB.localeCompare(timeA);
+    return (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0);
+  });
 
-    tbody.innerHTML = sortedLogs.map(log => {
-      const isUse = log.actionType === 'USE';
-      const isExpenseAdd = !isUse && isExpenseAddLog(log);
-      const typeBadge = isUse
-        ? `<span class="pill-tag red-tag" style="font-weight:700; font-size:0.75rem;"><i data-lucide="arrow-down-circle" style="width:12px;height:12px;"></i> เบิก/ตัดใช้</span>`
-        : (isExpenseAdd
-          ? `<span class="pill-tag" style="font-weight:700; font-size:0.75rem; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;"><i data-lucide="receipt" style="width:12px;height:12px;"></i> บันทึกต้นทุน &amp; วัตถุดิบ</span>`
-          : `<span class="pill-tag green-tag" style="font-weight:700; font-size:0.75rem;"><i data-lucide="arrow-up-circle" style="width:12px;height:12px;"></i> เติมสต๊อก</span>`);
+  tbody.innerHTML = sortedLogs.map(log => {
+    const isUse = log.actionType === 'USE';
+    const isExpenseAdd = !isUse && isExpenseAddLog(log);
+    const typeBadge = isUse
+      ? `<span class="pill-tag red-tag" style="font-weight:700; font-size:0.75rem;"><i data-lucide="arrow-down-circle" style="width:12px;height:12px;"></i> เบิก/ตัดใช้</span>`
+      : (isExpenseAdd
+        ? `<span class="pill-tag" style="font-weight:700; font-size:0.75rem; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;"><i data-lucide="receipt" style="width:12px;height:12px;"></i> บันทึกต้นทุน &amp; วัตถุดิบ</span>`
+        : `<span class="pill-tag green-tag" style="font-weight:700; font-size:0.75rem;"><i data-lucide="arrow-up-circle" style="width:12px;height:12px;"></i> เติมสต๊อก</span>`);
 
-      const changeSign = log.changeQty > 0 ? `+${log.changeQty}` : `${log.changeQty}`;
-      const changeClass = isUse ? 'text-danger' : 'text-green';
+    const changeSign = log.changeQty > 0 ? `+${log.changeQty}` : `${log.changeQty}`;
+    const changeClass = isUse ? 'text-danger' : 'text-green';
 
-      const isReversalLog = Boolean(log.isReversal) || String(log.note || '').includes('คืนค่าจากการ');
-      const canRevertUse = isUse && (Number(log.changeQty) < 0) && Boolean(log.id) && !isReversalLog;
-      const canRevertRestock = !isUse && log.actionType === 'RESTOCK' && (Number(log.changeQty) > 0) && Boolean(log.id) && !isReversalLog;
-      const revertBtn = canRevertUse ? `
+    const isReversalLog = Boolean(log.isReversal) || String(log.note || '').includes('คืนค่าจากการ');
+    const canRevertUse = isUse && (Number(log.changeQty) < 0) && Boolean(log.id) && !isReversalLog;
+    const canRevertRestock = !isUse && log.actionType === 'RESTOCK' && (Number(log.changeQty) > 0) && Boolean(log.id) && !isReversalLog;
+    const revertBtn = canRevertUse ? `
         <button type="button" class="btn btn-xs ml-2" onclick="app.revertStockUse('${log.id}')" title="คืนค่า/ยกเลิกรายการเบิกนี้" style="background:#fff1f2; color:#e11d48; border:1px solid #fecdd3; padding:0.15rem 0.45rem; border-radius:var(--radius-sm); font-size:0.72rem; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:0.2rem; flex-shrink:0;">
           ↩️ คืนค่า
         </button>
@@ -10808,7 +10926,7 @@ class WaterFlowApp {
         </button>
       ` : '');
 
-      return `
+    return `
         <tr>
           <td>
             <div class="font-bold text-main" style="font-size:0.875rem;">${this.formatThaiDate(log.date)}</div>
@@ -10834,100 +10952,100 @@ class WaterFlowApp {
           </td>
         </tr>
       `;
-    }).join('');
+  }).join('');
 
-    this.refreshLucide();
-  }
+  this.refreshLucide();
+}
 
-  updateStockLogDate(logId, newDate) {
-    if (!logId || !newDate || !/^\d{4}-\d{2}-\d{2}$/.test(newDate)) return;
-    const logs = this.data.stockLogs || [];
-    const log = logs.find(l => l && String(l.id) === String(logId));
-    if (!log) return;
-    log.date = newDate;
-    this.saveData();
-    this.renderStockHistory();
-    this.renderStockProfitCard();
-    this.showToast(`อัปเดตวันที่ประวัติ "${log.itemName}" เป็น ${this.formatThaiDate(newDate)} แล้ว`, 'success');
-  }
+updateStockLogDate(logId, newDate) {
+  if (!logId || !newDate || !/^\d{4}-\d{2}-\d{2}$/.test(newDate)) return;
+  const logs = this.data.stockLogs || [];
+  const log = logs.find(l => l && String(l.id) === String(logId));
+  if (!log) return;
+  log.date = newDate;
+  this.saveData();
+  this.renderStockHistory();
+  this.renderStockProfitCard();
+  this.showToast(`อัปเดตวันที่ประวัติ "${log.itemName}" เป็น ${this.formatThaiDate(newDate)} แล้ว`, 'success');
+}
 
   async clearStockHistory() {
-    if (!this.data.stockLogs || this.data.stockLogs.length === 0) {
-      this.showToast('ไม่มีประวัติการบันทึกให้ล้าง', 'info');
-      return;
-    }
-
-    if (await this.showConfirm({
-      title: 'ล้างประวัติการเบิก-ตัดสต๊อก',
-      message: 'คุณต้องการล้างประวัติการเบิก-ตัดสต๊อกทั้งหมดใช่หรือไม่?',
-      detail: 'ยอดสต๊อกคงเหลือปัจจุบันจะไม่ถูกลบ',
-      confirmText: 'ล้างประวัติ',
-      variant: 'warning'
-    })) {
-      this.data.stockLogs = [];
-      this.saveData();
-      this.renderStockHistory();
-      this.showToast('ล้างประวัติการเบิก-ตัดสต๊อกเรียบร้อยแล้ว', 'info');
-    }
+  if (!this.data.stockLogs || this.data.stockLogs.length === 0) {
+    this.showToast('ไม่มีประวัติการบันทึกให้ล้าง', 'info');
+    return;
   }
 
-  // Format log note: Formats all stock log note types into clean visual chips/pills and clickable supplier links
-  formatLogNote(noteStr) {
-    if (!noteStr) return '-';
-    const raw = String(noteStr).trim();
+  if (await this.showConfirm({
+    title: 'ล้างประวัติการเบิก-ตัดสต๊อก',
+    message: 'คุณต้องการล้างประวัติการเบิก-ตัดสต๊อกทั้งหมดใช่หรือไม่?',
+    detail: 'ยอดสต๊อกคงเหลือปัจจุบันจะไม่ถูกลบ',
+    confirmText: 'ล้างประวัติ',
+    variant: 'warning'
+  })) {
+    this.data.stockLogs = [];
+    this.saveData();
+    this.renderStockHistory();
+    this.showToast('ล้างประวัติการเบิก-ตัดสต๊อกเรียบร้อยแล้ว', 'info');
+  }
+}
 
-    const makeSupplierPill = (supRaw) => {
-      if (!supRaw) return '';
-      const parsed = this.parseSupplier(supRaw.trim());
-      if (parsed.isUrl) {
-        const shortLabel = parsed.name || (parsed.url.length > 28 ? parsed.url.substring(0, 25) + '...' : parsed.url);
-        return `<a href="${this.escapeHtml(parsed.url)}" target="_blank" rel="noopener noreferrer"
+// Format log note: Formats all stock log note types into clean visual chips/pills and clickable supplier links
+formatLogNote(noteStr) {
+  if (!noteStr) return '-';
+  const raw = String(noteStr).trim();
+
+  const makeSupplierPill = (supRaw) => {
+    if (!supRaw) return '';
+    const parsed = this.parseSupplier(supRaw.trim());
+    if (parsed.isUrl) {
+      const shortLabel = parsed.name || (parsed.url.length > 28 ? parsed.url.substring(0, 25) + '...' : parsed.url);
+      return `<a href="${this.escapeHtml(parsed.url)}" target="_blank" rel="noopener noreferrer"
                    class="pill-tag orange-tag"
                    style="font-size:0.7rem; font-weight:700; padding:0.1rem 0.45rem; text-decoration:none; display:inline-flex; align-items:center; gap:0.2rem; background:#ffedd5; color:#c2410c; border:1px solid #fed7aa; vertical-align:middle;"
                    title="${this.escapeHtml(parsed.url)}">
                   🔗 ${this.escapeHtml(shortLabel)} <i data-lucide="external-link" style="width:10px;height:10px;"></i>
                 </a>`;
-      }
-      return `<span class="pill-tag orange-tag" style="font-size:0.7rem; font-weight:600; padding:0.1rem 0.45rem; background:#fff7ed; color:#c2410c; border:1px solid #fed7aa;">🛒 ${this.escapeHtml(parsed.name || supRaw)}</span>`;
-    };
+    }
+    return `<span class="pill-tag orange-tag" style="font-size:0.7rem; font-weight:600; padding:0.1rem 0.45rem; background:#fff7ed; color:#c2410c; border:1px solid #fed7aa;">🛒 ${this.escapeHtml(parsed.name || supRaw)}</span>`;
+  };
 
-    const linkifyText = (text) => {
-      const urlPattern = /(https?:\/\/[^\s\]\>]+)/g;
-      return String(text).split(urlPattern).map(part => {
-        if (part.match(/^https?:\/\//i)) {
-          let cleanUrl = part;
-          let trailing = '';
-          while (cleanUrl.endsWith(')')) {
-            const opens = (cleanUrl.match(/\(/g) || []).length;
-            const closes = (cleanUrl.match(/\)/g) || []).length;
-            if (closes > opens) {
-              trailing = ')' + trailing;
-              cleanUrl = cleanUrl.slice(0, -1);
-            } else {
-              break;
-            }
+  const linkifyText = (text) => {
+    const urlPattern = /(https?:\/\/[^\s\]\>]+)/g;
+    return String(text).split(urlPattern).map(part => {
+      if (part.match(/^https?:\/\//i)) {
+        let cleanUrl = part;
+        let trailing = '';
+        while (cleanUrl.endsWith(')')) {
+          const opens = (cleanUrl.match(/\(/g) || []).length;
+          const closes = (cleanUrl.match(/\)/g) || []).length;
+          if (closes > opens) {
+            trailing = ')' + trailing;
+            cleanUrl = cleanUrl.slice(0, -1);
+          } else {
+            break;
           }
-          return makeSupplierPill(cleanUrl) + this.escapeHtml(trailing);
         }
-        return this.escapeHtml(part);
-      }).join('');
-    };
+        return makeSupplierPill(cleanUrl) + this.escapeHtml(trailing);
+      }
+      return this.escapeHtml(part);
+    }).join('');
+  };
 
-    // 1. เบิกขาย ...
-    const saleMatch = raw.match(/^เบิกขาย\s+(.+?)\s*\(@฿([\d,]+(?:\.\d+)?)\s+ทุน\s+฿([\d,]+(?:\.\d+)?)\)\s*กำไร\s*([+\-]?฿[\d,]+(?:\.\d+)?)(?:\s*\[([^\]]+)\])?(.*)$/);
-    if (saleMatch) {
-      const qtyRaw = saleMatch[1].trim();
-      const sellPrice = saleMatch[2];
-      const costPrice = saleMatch[3];
-      const profitStr = saleMatch[4].trim();
-      const tagStr = saleMatch[5] ? saleMatch[5].trim() : '';
-      const extraStr = saleMatch[6] ? saleMatch[6].trim() : '';
-      const isLoss = profitStr.startsWith('-');
-      const profitStyle = isLoss
-        ? 'background:#fef2f2; color:#dc2626; border:1px solid #fecaca;'
-        : 'background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0;';
+  // 1. เบิกขาย ...
+  const saleMatch = raw.match(/^เบิกขาย\s+(.+?)\s*\(@฿([\d,]+(?:\.\d+)?)\s+ทุน\s+฿([\d,]+(?:\.\d+)?)\)\s*กำไร\s*([+\-]?฿[\d,]+(?:\.\d+)?)(?:\s*\[([^\]]+)\])?(.*)$/);
+  if (saleMatch) {
+    const qtyRaw = saleMatch[1].trim();
+    const sellPrice = saleMatch[2];
+    const costPrice = saleMatch[3];
+    const profitStr = saleMatch[4].trim();
+    const tagStr = saleMatch[5] ? saleMatch[5].trim() : '';
+    const extraStr = saleMatch[6] ? saleMatch[6].trim() : '';
+    const isLoss = profitStr.startsWith('-');
+    const profitStyle = isLoss
+      ? 'background:#fef2f2; color:#dc2626; border:1px solid #fecaca;'
+      : 'background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0;';
 
-      return `
+    return `
         <div style="display:flex; flex-direction:column; gap:0.28rem;">
           <div style="display:flex; align-items:center; flex-wrap:wrap; gap:0.35rem;">
             <span class="pill-tag" style="font-size:0.74rem; font-weight:700; padding:0.12rem 0.5rem; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;">
@@ -10946,19 +11064,19 @@ class WaterFlowApp {
           </div>
         </div>
       `;
-    }
+  }
 
-    // 2. รับเข้าของ / เพิ่มรายการใหม่ จากบิลซื้อ
-    const restockBillMatch = raw.match(/^(รับเข้าของ|เพิ่มรายการใหม่|รับเข้าจากการแก้ไขบิลซื้อ)\s*(.*?)\s*จากบิลซื้อ\s*\(([^)]+)\)(?:\s*\[ซื้อจาก:\s*([^\]]+)\])?(.*)$/) ||
-      raw.match(/^(รับเข้าจากการแก้ไขบิลซื้อ)\s*\(([^)]+)\)(?:\s*\[ซื้อจาก:\s*([^\]]+)\])?(.*)$/);
-    if (restockBillMatch) {
-      const isEditRestock = restockBillMatch[1] === 'รับเข้าจากการแก้ไขบิลซื้อ' && restockBillMatch.length <= 5;
-      const actionLabel = restockBillMatch[1] === 'เพิ่มรายการใหม่' ? '✨ เพิ่มรายการใหม่' : (restockBillMatch[1].includes('แก้ไข') ? '📝 รับเข้า (แก้บิล)' : '📥 รับเข้าจากบิลซื้อ');
-      const qtyDetail = isEditRestock ? '' : (restockBillMatch[2] || '').trim();
-      const billDate = isEditRestock ? (restockBillMatch[2] || '').trim() : (restockBillMatch[3] || '').trim();
-      const supRaw = isEditRestock ? (restockBillMatch[3] || '').trim() : (restockBillMatch[4] || '').trim();
+  // 2. รับเข้าของ / เพิ่มรายการใหม่ จากบิลซื้อ
+  const restockBillMatch = raw.match(/^(รับเข้าของ|เพิ่มรายการใหม่|รับเข้าจากการแก้ไขบิลซื้อ)\s*(.*?)\s*จากบิลซื้อ\s*\(([^)]+)\)(?:\s*\[ซื้อจาก:\s*([^\]]+)\])?(.*)$/) ||
+    raw.match(/^(รับเข้าจากการแก้ไขบิลซื้อ)\s*\(([^)]+)\)(?:\s*\[ซื้อจาก:\s*([^\]]+)\])?(.*)$/);
+  if (restockBillMatch) {
+    const isEditRestock = restockBillMatch[1] === 'รับเข้าจากการแก้ไขบิลซื้อ' && restockBillMatch.length <= 5;
+    const actionLabel = restockBillMatch[1] === 'เพิ่มรายการใหม่' ? '✨ เพิ่มรายการใหม่' : (restockBillMatch[1].includes('แก้ไข') ? '📝 รับเข้า (แก้บิล)' : '📥 รับเข้าจากบิลซื้อ');
+    const qtyDetail = isEditRestock ? '' : (restockBillMatch[2] || '').trim();
+    const billDate = isEditRestock ? (restockBillMatch[2] || '').trim() : (restockBillMatch[3] || '').trim();
+    const supRaw = isEditRestock ? (restockBillMatch[3] || '').trim() : (restockBillMatch[4] || '').trim();
 
-      return `
+    return `
         <div style="display:flex; flex-direction:column; gap:0.25rem;">
           <div style="display:flex; align-items:center; flex-wrap:wrap; gap:0.35rem;">
             <span class="pill-tag" style="font-size:0.73rem; font-weight:700; padding:0.12rem 0.5rem; background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0;">
@@ -10969,27 +11087,27 @@ class WaterFlowApp {
           ${billDate ? `<div style="font-size:0.74rem; color:#64748b;">📅 บิลวันที่ <b>${this.escapeHtml(billDate)}</b></div>` : ''}
         </div>
       `;
-    }
+  }
 
-    // 3. ซื้อเพิ่ม +... (เติมสต๊อกด่วน)
-    const quickRestockMatch = raw.match(/^ซื้อเพิ่ม\s+(.+?)\s*\(ราคารวม\s*฿([\d,]+(?:\.\d+)?)\s+เฉลี่ย\s*฿([^)]+)\)\s*บันทึกรายจ่าย\s*฿([\d,]+(?:\.\d+)?)\s*ทุนเฉลี่ยปรับเป็น\s*฿([\d,]+(?:\.\d+)?)(.*)$/);
-    if (quickRestockMatch) {
-      const qtyText = quickRestockMatch[1].trim();
-      const totalExp = quickRestockMatch[2];
-      const avgRound = quickRestockMatch[3].trim();
-      const newAvg = quickRestockMatch[5];
-      let tail = quickRestockMatch[6] || '';
-      let supHtml = '';
-      let noteText = '';
-      const supMatch = tail.match(/\[ซื้อจาก:\s*([^\]]+)\]/);
-      if (supMatch) {
-        supHtml = makeSupplierPill(supMatch[1]);
-      }
-      const noteMatch = tail.match(/\[หมายเหตุ:\s*([^\]]+)\]/);
-      if (noteMatch) {
-        noteText = noteMatch[1].trim();
-      }
-      return `
+  // 3. ซื้อเพิ่ม +... (เติมสต๊อกด่วน)
+  const quickRestockMatch = raw.match(/^ซื้อเพิ่ม\s+(.+?)\s*\(ราคารวม\s*฿([\d,]+(?:\.\d+)?)\s+เฉลี่ย\s*฿([^)]+)\)\s*บันทึกรายจ่าย\s*฿([\d,]+(?:\.\d+)?)\s*ทุนเฉลี่ยปรับเป็น\s*฿([\d,]+(?:\.\d+)?)(.*)$/);
+  if (quickRestockMatch) {
+    const qtyText = quickRestockMatch[1].trim();
+    const totalExp = quickRestockMatch[2];
+    const avgRound = quickRestockMatch[3].trim();
+    const newAvg = quickRestockMatch[5];
+    let tail = quickRestockMatch[6] || '';
+    let supHtml = '';
+    let noteText = '';
+    const supMatch = tail.match(/\[ซื้อจาก:\s*([^\]]+)\]/);
+    if (supMatch) {
+      supHtml = makeSupplierPill(supMatch[1]);
+    }
+    const noteMatch = tail.match(/\[หมายเหตุ:\s*([^\]]+)\]/);
+    if (noteMatch) {
+      noteText = noteMatch[1].trim();
+    }
+    return `
         <div style="display:flex; flex-direction:column; gap:0.25rem;">
           <div style="display:flex; align-items:center; flex-wrap:wrap; gap:0.35rem;">
             <span class="pill-tag" style="font-size:0.73rem; font-weight:700; padding:0.12rem 0.5rem; background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0;">
@@ -11008,14 +11126,14 @@ class WaterFlowApp {
           </div>
         </div>
       `;
-    }
+  }
 
-    // 4. คืนค่าจากการเบิก/เติมสต๊อกผิดพลาด
-    if (raw.includes('คืนค่าจากการเบิกผิดพลาด') || raw.includes('คืนค่าจากการเติมสต๊อกผิดพลาด')) {
-      const m = raw.match(/\(([^)]+)\)/);
-      const detail = m ? m[1] : '';
-      const isRestockRev = raw.includes('เติมสต๊อกผิดพลาด');
-      return `
+  // 4. คืนค่าจากการเบิก/เติมสต๊อกผิดพลาด
+  if (raw.includes('คืนค่าจากการเบิกผิดพลาด') || raw.includes('คืนค่าจากการเติมสต๊อกผิดพลาด')) {
+    const m = raw.match(/\(([^)]+)\)/);
+    const detail = m ? m[1] : '';
+    const isRestockRev = raw.includes('เติมสต๊อกผิดพลาด');
+    return `
         <div style="display:flex; align-items:center; flex-wrap:wrap; gap:0.35rem;">
           <span class="pill-tag" style="font-size:0.73rem; font-weight:700; padding:0.12rem 0.5rem; background:#f5f3ff; color:#6d28d9; border:1px solid #ddd6fe;">
             ↩️ ${isRestockRev ? 'คืนค่าจากการเติมสต๊อกผิดพลาด' : 'คืนค่าจากการเบิกผิดพลาด'}
@@ -11023,12 +11141,12 @@ class WaterFlowApp {
           ${detail ? `<span style="font-size:0.76rem; color:${isRestockRev ? '#dc2626' : '#15803d'}; font-weight:600;">${this.escapeHtml(detail)}</span>` : ''}
         </div>
       `;
-    }
+  }
 
-    // 5. พิมพ์ปรับจำนวนจาก ... เป็น ...
-    const manualAdjustMatch = raw.match(/^พิมพ์ปรับจำนวนจาก\s+(.+?)\s+เป็น\s+(.+)$/);
-    if (manualAdjustMatch) {
-      return `
+  // 5. พิมพ์ปรับจำนวนจาก ... เป็น ...
+  const manualAdjustMatch = raw.match(/^พิมพ์ปรับจำนวนจาก\s+(.+?)\s+เป็น\s+(.+)$/);
+  if (manualAdjustMatch) {
+    return `
         <div style="display:flex; align-items:center; flex-wrap:wrap; gap:0.35rem;">
           <span class="pill-tag" style="font-size:0.72rem; font-weight:700; padding:0.12rem 0.5rem; background:#f1f5f9; color:#334155; border:1px solid #cbd5e1;">
             ✏️ ปรับยอดด้วยมือ
@@ -11036,24 +11154,24 @@ class WaterFlowApp {
           <span style="font-size:0.78rem; color:#475569;">จาก <b>${this.escapeHtml(manualAdjustMatch[1])}</b> → <b>${this.escapeHtml(manualAdjustMatch[2])}</b></span>
         </div>
       `;
-    }
+  }
 
-    // 6. แก้ไขบิลซื้อ / ย้ายรายการ / หักสต๊อกจากลบบิลซื้อ
-    if (raw.startsWith('แก้ไขบิลซื้อ') || raw.startsWith('ปรับแก้บิลซื้อ') || raw.startsWith('หักสต๊อกจากลบบิลซื้อ')) {
-      let text = raw;
-      let supHtml = '';
-      const supMatch = text.match(/\[(?:ร้าน|ซื้อจาก):\s*([^\]]+)\]/);
-      if (supMatch) {
-        supHtml = makeSupplierPill(supMatch[1]);
-        text = text.replace(supMatch[0], '').trim();
-      }
-      const isDelete = raw.startsWith('หักสต๊อก');
-      const badgeStyle = isDelete
-        ? 'background:#fef2f2; color:#dc2626; border:1px solid #fecaca;'
-        : 'background:#fffbeb; color:#b45309; border:1px solid #fde68a;';
-      const badgeLabel = isDelete ? '🗑️ ลบบิลซื้อ' : '📝 แก้ไขบิลซื้อ';
-      const cleanedBody = text.replace(/^(แก้ไขบิลซื้อ\s*&\s*สต๊อก|ปรับแก้บิลซื้อ|หักสต๊อกจากลบบิลซื้อ)\s*/, '').trim();
-      return `
+  // 6. แก้ไขบิลซื้อ / ย้ายรายการ / หักสต๊อกจากลบบิลซื้อ
+  if (raw.startsWith('แก้ไขบิลซื้อ') || raw.startsWith('ปรับแก้บิลซื้อ') || raw.startsWith('หักสต๊อกจากลบบิลซื้อ')) {
+    let text = raw;
+    let supHtml = '';
+    const supMatch = text.match(/\[(?:ร้าน|ซื้อจาก):\s*([^\]]+)\]/);
+    if (supMatch) {
+      supHtml = makeSupplierPill(supMatch[1]);
+      text = text.replace(supMatch[0], '').trim();
+    }
+    const isDelete = raw.startsWith('หักสต๊อก');
+    const badgeStyle = isDelete
+      ? 'background:#fef2f2; color:#dc2626; border:1px solid #fecaca;'
+      : 'background:#fffbeb; color:#b45309; border:1px solid #fde68a;';
+    const badgeLabel = isDelete ? '🗑️ ลบบิลซื้อ' : '📝 แก้ไขบิลซื้อ';
+    const cleanedBody = text.replace(/^(แก้ไขบิลซื้อ\s*&\s*สต๊อก|ปรับแก้บิลซื้อ|หักสต๊อกจากลบบิลซื้อ)\s*/, '').trim();
+    return `
         <div style="display:flex; align-items:center; flex-wrap:wrap; gap:0.35rem;">
           <span class="pill-tag" style="font-size:0.72rem; font-weight:700; padding:0.12rem 0.5rem; ${badgeStyle}">
             ${badgeLabel}
@@ -11062,12 +11180,12 @@ class WaterFlowApp {
           ${supHtml}
         </div>
       `;
-    }
+  }
 
-    // 7. แพ็คขาย ...
-    const packSellMatch = raw.match(/^(แพ็คขาย|สร้างสินค้าแพ็คขายใหม่)\s+(.+?)\s+ทุน\s+฿([\d,]+(?:\.\d+)?)\s+ขาย\s+฿([\d,]+(?:\.\d+)?)(.*)$/);
-    if (packSellMatch) {
-      return `
+  // 7. แพ็คขาย ...
+  const packSellMatch = raw.match(/^(แพ็คขาย|สร้างสินค้าแพ็คขายใหม่)\s+(.+?)\s+ทุน\s+฿([\d,]+(?:\.\d+)?)\s+ขาย\s+฿([\d,]+(?:\.\d+)?)(.*)$/);
+  if (packSellMatch) {
+    return `
         <div style="display:flex; flex-direction:column; gap:0.25rem;">
           <div style="display:flex; align-items:center; flex-wrap:wrap; gap:0.35rem;">
             <span class="pill-tag" style="font-size:0.73rem; font-weight:700; padding:0.12rem 0.5rem; background:#fff7ed; color:#c2410c; border:1px solid #fed7aa;">
@@ -11079,93 +11197,93 @@ class WaterFlowApp {
           </div>
         </div>
       `;
-    }
-
-    // Fallback: format any URLs cleanly
-    return `<div style="display:flex; align-items:center; flex-wrap:wrap; gap:0.25rem;">${linkifyText(raw)}</div>`;
   }
 
-  openBulkSellingPriceModal() {
-    this._bulkSellingPriceDraft = {};
-    (this.data.stockItems || []).forEach(item => {
-      if (item && item.id) {
-        this._bulkSellingPriceDraft[item.id] = (Number(item.sellingPrice) > 0) ? String(item.sellingPrice) : '';
-      }
-    });
-    const searchEl = document.getElementById('bulkSellPriceSearch');
-    if (searchEl) searchEl.value = '';
-    const catEl = document.getElementById('bulkSellPriceCatFilter');
-    if (catEl) catEl.value = 'SELLABLE';
+  // Fallback: format any URLs cleanly
+  return `<div style="display:flex; align-items:center; flex-wrap:wrap; gap:0.25rem;">${linkifyText(raw)}</div>`;
+}
 
-    this.renderBulkSellingPriceList();
-    const modal = document.getElementById('bulkSellingPriceModal');
-    if (modal) {
-      modal.classList.add('active');
-      this.refreshLucide();
+openBulkSellingPriceModal() {
+  this._bulkSellingPriceDraft = {};
+  (this.data.stockItems || []).forEach(item => {
+    if (item && item.id) {
+      this._bulkSellingPriceDraft[item.id] = (Number(item.sellingPrice) > 0) ? String(item.sellingPrice) : '';
     }
+  });
+  const searchEl = document.getElementById('bulkSellPriceSearch');
+  if (searchEl) searchEl.value = '';
+  const catEl = document.getElementById('bulkSellPriceCatFilter');
+  if (catEl) catEl.value = 'SELLABLE';
+
+  this.renderBulkSellingPriceList();
+  const modal = document.getElementById('bulkSellingPriceModal');
+  if (modal) {
+    modal.classList.add('active');
+    this.refreshLucide();
   }
+}
 
-  renderBulkSellingPriceList() {
-    const listEl = document.getElementById('bulkSellingPriceList');
-    const countEl = document.getElementById('bulkSellPriceCountLabel');
-    const query = (document.getElementById('bulkSellPriceSearch')?.value || '').trim().toLowerCase();
-    const catFilter = document.getElementById('bulkSellPriceCatFilter')?.value || 'SELLABLE';
-    if (!listEl) return;
+renderBulkSellingPriceList() {
+  const listEl = document.getElementById('bulkSellingPriceList');
+  const countEl = document.getElementById('bulkSellPriceCountLabel');
+  const query = (document.getElementById('bulkSellPriceSearch')?.value || '').trim().toLowerCase();
+  const catFilter = document.getElementById('bulkSellPriceCatFilter')?.value || 'SELLABLE';
+  if (!listEl) return;
 
-    const sellableCats = new Set(['FRIDGE_DRINK', 'STOCK', 'PACK_SELL']);
-    const catLabels = {
-      FRIDGE_DRINK: '🧊 น้ำขายในตู้',
-      STOCK: '📦 สำเร็จรูป/ลัง',
-      PACK_SELL: '📦 ของแพ็คขาย',
-      INGREDIENT: '🍵 วัตถุดิบ',
-      PACKAGING: '🥤 บรรจุภัณฑ์',
-      OTHER: '🛠️ อื่นๆ'
-    };
+  const sellableCats = new Set(['FRIDGE_DRINK', 'STOCK', 'PACK_SELL']);
+  const catLabels = {
+    FRIDGE_DRINK: '🧊 น้ำขายในตู้',
+    STOCK: '📦 สำเร็จรูป/ลัง',
+    PACK_SELL: '📦 ของแพ็คขาย',
+    INGREDIENT: '🍵 วัตถุดิบ',
+    PACKAGING: '🥤 บรรจุภัณฑ์',
+    OTHER: '🛠️ อื่นๆ'
+  };
 
-    let items = (this.data.stockItems || []).filter(item => {
-      if (!item) return false;
-      if (catFilter === 'SELLABLE') {
-        if (!sellableCats.has(item.category)) return false;
-      } else if (catFilter === 'UNSET') {
-        if (!sellableCats.has(item.category)) return false;
-        const draftVal = parseFloat(this._bulkSellingPriceDraft?.[item.id]) || 0;
-        if (draftVal > 0) return false;
-      } else if (catFilter !== 'ALL') {
-        if (item.category !== catFilter) return false;
-      }
-      if (query) {
-        const name = String(item.name || '').toLowerCase();
-        const cat = String(catLabels[item.category] || '').toLowerCase();
-        if (!name.includes(query) && !cat.includes(query)) return false;
-      }
-      return true;
-    });
+  let items = (this.data.stockItems || []).filter(item => {
+    if (!item) return false;
+    if (catFilter === 'SELLABLE') {
+      if (!sellableCats.has(item.category)) return false;
+    } else if (catFilter === 'UNSET') {
+      if (!sellableCats.has(item.category)) return false;
+      const draftVal = parseFloat(this._bulkSellingPriceDraft?.[item.id]) || 0;
+      if (draftVal > 0) return false;
+    } else if (catFilter !== 'ALL') {
+      if (item.category !== catFilter) return false;
+    }
+    if (query) {
+      const name = String(item.name || '').toLowerCase();
+      const cat = String(catLabels[item.category] || '').toLowerCase();
+      if (!name.includes(query) && !cat.includes(query)) return false;
+    }
+    return true;
+  });
 
-    if (countEl) countEl.textContent = `แสดง ${items.length} รายการ`;
+  if (countEl) countEl.textContent = `แสดง ${items.length} รายการ`;
 
-    if (items.length === 0) {
-      listEl.innerHTML = `
+  if (items.length === 0) {
+    listEl.innerHTML = `
         <div style="text-align:center; padding:2rem 1rem; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:12px;">
           <div style="font-size:1.75rem; margin-bottom:0.35rem;">🏷️</div>
           <div class="font-bold text-main" style="font-size:0.92rem;">ไม่พบรายการสินค้าในหมวดนี้</div>
           <div class="text-xs text-muted" style="margin-top:0.2rem;">ลองเปลี่ยนตัวกรองหมวดหมู่หรือคำค้นหา</div>
         </div>
       `;
-      return;
-    }
+    return;
+  }
 
-    listEl.innerHTML = items.map(item => {
-      const unit = item.unit || 'หน่วย';
-      const cost = Number(item.unitCost) || 0;
-      const draftStr = this._bulkSellingPriceDraft?.[item.id] ?? '';
-      const sellVal = parseFloat(draftStr) || 0;
-      const profit = sellVal > 0 ? (sellVal - cost) : 0;
-      const profitColor = profit > 0 ? '#15803d' : (profit < 0 ? '#dc2626' : '#64748b');
-      const profitText = sellVal > 0
-        ? (profit >= 0 ? `กำไร +฿${profit.toFixed(2)}` : `ขาดทุน -฿${Math.abs(profit).toFixed(2)}`)
-        : 'ยังไม่ตั้งราคา';
+  listEl.innerHTML = items.map(item => {
+    const unit = item.unit || 'หน่วย';
+    const cost = Number(item.unitCost) || 0;
+    const draftStr = this._bulkSellingPriceDraft?.[item.id] ?? '';
+    const sellVal = parseFloat(draftStr) || 0;
+    const profit = sellVal > 0 ? (sellVal - cost) : 0;
+    const profitColor = profit > 0 ? '#15803d' : (profit < 0 ? '#dc2626' : '#64748b');
+    const profitText = sellVal > 0
+      ? (profit >= 0 ? `กำไร +฿${profit.toFixed(2)}` : `ขาดทุน -฿${Math.abs(profit).toFixed(2)}`)
+      : 'ยังไม่ตั้งราคา';
 
-      return `
+    return `
         <div class="bulk-sell-row" style="background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; padding:0.7rem 0.85rem; display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap;">
           <div style="min-width:0; flex:1 1 180px;">
             <div class="font-bold text-main" style="font-size:0.92rem; line-height:1.3;">${this.escapeHtml(item.name || '')}</div>
@@ -11190,237 +11308,349 @@ class WaterFlowApp {
           </div>
         </div>
       `;
-    }).join('');
-  }
+  }).join('');
+}
 
-  onBulkSellingPriceInput(itemId, val, inputEl) {
-    if (!this._bulkSellingPriceDraft) this._bulkSellingPriceDraft = {};
-    this._bulkSellingPriceDraft[itemId] = val;
-    const item = (this.data.stockItems || []).find(x => x && String(x.id) === String(itemId));
-    const row = inputEl ? inputEl.closest('.bulk-sell-row') : null;
-    const profitEl = row ? row.querySelector('.bulk-sell-profit-lbl') : null;
-    if (item && profitEl) {
-      const cost = Number(item.unitCost) || 0;
-      const sellVal = parseFloat(val) || 0;
-      if (sellVal > 0) {
-        const profit = sellVal - cost;
-        profitEl.style.color = profit > 0 ? '#15803d' : (profit < 0 ? '#dc2626' : '#64748b');
-        profitEl.textContent = profit >= 0 ? `กำไร +฿${profit.toFixed(2)}` : `ขาดทุน -฿${Math.abs(profit).toFixed(2)}`;
-      } else {
-        profitEl.style.color = '#64748b';
-        profitEl.textContent = 'ยังไม่ตั้งราคา';
-      }
+onBulkSellingPriceInput(itemId, val, inputEl) {
+  if (!this._bulkSellingPriceDraft) this._bulkSellingPriceDraft = {};
+  this._bulkSellingPriceDraft[itemId] = val;
+  const item = (this.data.stockItems || []).find(x => x && String(x.id) === String(itemId));
+  const row = inputEl ? inputEl.closest('.bulk-sell-row') : null;
+  const profitEl = row ? row.querySelector('.bulk-sell-profit-lbl') : null;
+  if (item && profitEl) {
+    const cost = Number(item.unitCost) || 0;
+    const sellVal = parseFloat(val) || 0;
+    if (sellVal > 0) {
+      const profit = sellVal - cost;
+      profitEl.style.color = profit > 0 ? '#15803d' : (profit < 0 ? '#dc2626' : '#64748b');
+      profitEl.textContent = profit >= 0 ? `กำไร +฿${profit.toFixed(2)}` : `ขาดทุน -฿${Math.abs(profit).toFixed(2)}`;
+    } else {
+      profitEl.style.color = '#64748b';
+      profitEl.textContent = 'ยังไม่ตั้งราคา';
     }
   }
+}
 
-  saveBulkStockSellingPrices() {
-    if (!this._bulkSellingPriceDraft) return;
-    let updatedCount = 0;
-    (this.data.stockItems || []).forEach(item => {
-      if (!item || !item.id) return;
-      if (!Object.prototype.hasOwnProperty.call(this._bulkSellingPriceDraft, item.id)) return;
-      const rawVal = String(this._bulkSellingPriceDraft[item.id] ?? '').trim();
-      const newPrice = rawVal === '' ? 0 : Math.max(0, parseFloat(rawVal) || 0);
-      const oldPrice = Number(item.sellingPrice) || 0;
-      if (newPrice !== oldPrice) {
-        item.sellingPrice = newPrice;
-        updatedCount++;
-      }
-    });
-
-    this.saveData();
-    const modal = document.getElementById('bulkSellingPriceModal');
-    if (modal) modal.classList.remove('active');
-
-    this.renderStock();
-    this.renderStockProfitCard();
-    this.renderLowStockAlertView();
-
-    if (updatedCount > 0) {
-      this.showToast(`อัปเดตราคาขาย/หน่วยสำเร็จ ${updatedCount} รายการ`, 'success');
-    } else {
-      this.showToast('ไม่มีรายการที่เปลี่ยนแปลงราคา', 'info');
+saveBulkStockSellingPrices() {
+  if (!this._bulkSellingPriceDraft) return;
+  let updatedCount = 0;
+  (this.data.stockItems || []).forEach(item => {
+    if (!item || !item.id) return;
+    if (!Object.prototype.hasOwnProperty.call(this._bulkSellingPriceDraft, item.id)) return;
+    const rawVal = String(this._bulkSellingPriceDraft[item.id] ?? '').trim();
+    const newPrice = rawVal === '' ? 0 : Math.max(0, parseFloat(rawVal) || 0);
+    const oldPrice = Number(item.sellingPrice) || 0;
+    if (newPrice !== oldPrice) {
+      item.sellingPrice = newPrice;
+      updatedCount++;
     }
+  });
+
+  this.saveData();
+  const modal = document.getElementById('bulkSellingPriceModal');
+  if (modal) modal.classList.remove('active');
+
+  this.renderStock();
+  this.renderStockProfitCard();
+  this.renderLowStockAlertView();
+
+  if (updatedCount > 0) {
+    this.showToast(`อัปเดตราคาขาย/หน่วยสำเร็จ ${updatedCount} รายการ`, 'success');
+  } else {
+    this.showToast('ไม่มีรายการที่เปลี่ยนแปลงราคา', 'info');
   }
+}
 
-  openStockModal(itemId = null) {
-    const modal = document.getElementById('stockItemModal');
-    const form = document.getElementById('stockItemForm');
-    const title = document.getElementById('stockItemModalTitle');
-    if (!modal || !form) return;
+openStockModal(itemId = null) {
+  const modal = document.getElementById('stockItemModal');
+  const form = document.getElementById('stockItemForm');
+  const title = document.getElementById('stockItemModalTitle');
+  if (!modal || !form) return;
 
-    form.reset();
-    document.getElementById('stockItemId').value = '';
+  form.reset();
+  document.getElementById('stockItemId').value = '';
 
-    const noAlertCb = document.getElementById('stockItemNoAlertCheckbox');
-    const minInput = document.getElementById('stockItemMin');
+  const noAlertCb = document.getElementById('stockItemNoAlertCheckbox');
+  const minInput = document.getElementById('stockItemMin');
 
-    if (itemId) {
-      const item = (this.data.stockItems || []).find(x => x.id === itemId);
-      if (item) {
-        if (title) title.textContent = `แก้ไขสต๊อก: ${item.name}`;
-        document.getElementById('stockItemId').value = item.id;
-        document.getElementById('stockItemName').value = item.name;
-        document.getElementById('stockItemCategory').value = item.category || 'INGREDIENT';
-        document.getElementById('stockItemUnit').value = item.unit || 'กระป๋อง';
-        document.getElementById('stockItemQty').value = item.qty;
-        const currentMin = item.minQty !== undefined ? Number(item.minQty) : 5;
-        if (minInput) {
-          minInput.value = currentMin;
-          minInput.disabled = (currentMin === 0);
-          minInput.style.opacity = (currentMin === 0) ? '0.45' : '1';
-        }
-        if (noAlertCb) {
-          noAlertCb.checked = (currentMin === 0);
-        }
-        document.getElementById('stockItemCost').value = item.unitCost;
-        const sellEl = document.getElementById('stockItemSellingPrice'); if (sellEl) sellEl.value = item.sellingPrice || '';
-        const supEl = document.getElementById('stockItemSupplier');
-        if (supEl) supEl.value = item.supplier || '';
-        document.getElementById('stockItemNote').value = item.note || '';
-      }
-    } else {
-      if (title) title.textContent = 'เพิ่มสินค้าเข้าสต๊อกร้าน';
-      document.getElementById('stockItemQty').value = 10;
+  if (itemId) {
+    const item = (this.data.stockItems || []).find(x => x.id === itemId);
+    if (item) {
+      if (title) title.textContent = `แก้ไขสต๊อก: ${item.name}`;
+      document.getElementById('stockItemId').value = item.id;
+      document.getElementById('stockItemName').value = item.name;
+      document.getElementById('stockItemCategory').value = item.category || 'INGREDIENT';
+      document.getElementById('stockItemUnit').value = item.unit || 'กระป๋อง';
+      document.getElementById('stockItemQty').value = item.qty;
+      const currentMin = item.minQty !== undefined ? Number(item.minQty) : 5;
       if (minInput) {
-        minInput.value = 5;
-        minInput.disabled = false;
-        minInput.style.opacity = '1';
+        minInput.value = currentMin;
+        minInput.disabled = (currentMin === 0);
+        minInput.style.opacity = (currentMin === 0) ? '0.45' : '1';
       }
       if (noAlertCb) {
-        noAlertCb.checked = false;
+        noAlertCb.checked = (currentMin === 0);
       }
-      document.getElementById('stockItemCost').value = 25;
-      const sellEl = document.getElementById('stockItemSellingPrice'); if (sellEl) sellEl.value = '';
+      document.getElementById('stockItemCost').value = item.unitCost;
+      const sellEl = document.getElementById('stockItemSellingPrice'); if (sellEl) sellEl.value = item.sellingPrice || '';
       const supEl = document.getElementById('stockItemSupplier');
-      if (supEl) supEl.value = '';
+      if (supEl) supEl.value = item.supplier || '';
+      document.getElementById('stockItemNote').value = item.note || '';
     }
-
+  } else {
+    if (title) title.textContent = 'เพิ่มสินค้าเข้าสต๊อกร้าน';
+    document.getElementById('stockItemQty').value = 10;
+    if (minInput) {
+      minInput.value = 5;
+      minInput.disabled = false;
+      minInput.style.opacity = '1';
+    }
     if (noAlertCb) {
-      noAlertCb.onchange = () => {
-        if (noAlertCb.checked) {
-          if (minInput) {
-            minInput.dataset.prevVal = minInput.value || '5';
-            minInput.value = 0;
-            minInput.disabled = true;
-            minInput.style.opacity = '0.45';
-          }
-        } else {
-          if (minInput) {
-            const restored = parseFloat(minInput.dataset.prevVal) || 5;
-            minInput.value = restored > 0 ? restored : 5;
-            minInput.disabled = false;
-            minInput.style.opacity = '1';
+      noAlertCb.checked = false;
+    }
+    document.getElementById('stockItemCost').value = 25;
+    const sellEl = document.getElementById('stockItemSellingPrice'); if (sellEl) sellEl.value = '';
+    const supEl = document.getElementById('stockItemSupplier');
+    if (supEl) supEl.value = '';
+  }
+
+  if (noAlertCb) {
+    noAlertCb.onchange = () => {
+      if (noAlertCb.checked) {
+        if (minInput) {
+          minInput.dataset.prevVal = minInput.value || '5';
+          minInput.value = 0;
+          minInput.disabled = true;
+          minInput.style.opacity = '0.45';
+        }
+      } else {
+        if (minInput) {
+          const restored = parseFloat(minInput.dataset.prevVal) || 5;
+          minInput.value = restored > 0 ? restored : 5;
+          minInput.disabled = false;
+          minInput.style.opacity = '1';
+        }
+      }
+      this.updateStockModalPreview();
+    };
+  }
+
+  this.updateStockModalPreview();
+
+  // Wire live preview calculation listeners
+  ['stockItemQty', 'stockItemMin', 'stockItemCost', 'stockItemSellingPrice'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.oninput = () => this.updateStockModalPreview();
+  });
+
+  modal.classList.add('active');
+  this.refreshLucide();
+}
+
+updateStockModalPreview() {
+  const qty = parseFloat(document.getElementById('stockItemQty')?.value) || 0;
+  const noAlertCb = document.getElementById('stockItemNoAlertCheckbox');
+  const minInput = document.getElementById('stockItemMin');
+  const isNoAlert = (noAlertCb && noAlertCb.checked) || (parseFloat(minInput?.value) === 0);
+  const min = isNoAlert ? 0 : (parseFloat(minInput?.value) || 0);
+  const cost = parseFloat(document.getElementById('stockItemCost')?.value) || 0;
+  const totalVal = qty * cost;
+
+  const valEl = document.getElementById('stockModalTotalValuePreview');
+  const statusEl = document.getElementById('stockModalStatusPreview');
+
+  if (valEl) valEl.textContent = this.formatCurrency(totalVal);
+  if (statusEl) {
+    if (isNoAlert) {
+      statusEl.textContent = '📦 ของใช้/ตกแต่ง (ไม่เตือนซื้อ)';
+      statusEl.className = 'pill-tag blue-tag';
+      statusEl.style.fontSize = '0.75rem';
+      statusEl.style.fontWeight = '700';
+    } else if (qty <= min) {
+      statusEl.textContent = '⚠️ ใกล้หมด (ต่ำกว่าเกณฑ์)';
+      statusEl.className = 'pill-tag red-tag';
+      statusEl.style.fontSize = '0.75rem';
+      statusEl.style.fontWeight = '700';
+    } else {
+      statusEl.textContent = '✅ สต๊อกปลอดภัย';
+      statusEl.className = 'pill-tag green-tag';
+      statusEl.style.fontSize = '0.75rem';
+      statusEl.style.fontWeight = '700';
+    }
+  }
+}
+
+saveStockItem() {
+  const id = document.getElementById('stockItemId').value;
+  const name = document.getElementById('stockItemName').value.trim();
+  const category = document.getElementById('stockItemCategory').value;
+  const unit = document.getElementById('stockItemUnit').value.trim() || 'หน่วย';
+  const qty = parseFloat(document.getElementById('stockItemQty').value) || 0;
+  const noAlertCb = document.getElementById('stockItemNoAlertCheckbox');
+  const minQty = (noAlertCb && noAlertCb.checked) ? 0 : (parseFloat(document.getElementById('stockItemMin').value) || 0);
+  const unitCost = parseFloat(document.getElementById('stockItemCost').value) || 0;
+  const sellingPrice = parseFloat(document.getElementById('stockItemSellingPrice')?.value) || 0;
+  const supplier = document.getElementById('stockItemSupplier')?.value.trim() || '';
+  const note = document.getElementById('stockItemNote').value.trim();
+
+  if (!name) {
+    this.showToast('กรุณาระบุชื่อสินค้า', 'error');
+    return;
+  }
+
+  if (!Array.isArray(this.data.stockItems)) {
+    this.data.stockItems = [];
+  }
+
+  let savedItem = null;
+  let isNew = false;
+
+  if (id) {
+    const idx = this.data.stockItems.findIndex(x => x.id === id);
+    if (idx !== -1) {
+      const oldItem = { ...this.data.stockItems[idx] };
+      savedItem = {
+        ...oldItem,
+        id, name, category, unit, qty, minQty, unitCost, sellingPrice, supplier, note
+      };
+      this.data.stockItems[idx] = savedItem;
+      this.syncStockToExpenses(savedItem, oldItem);
+      this.showToast(`แก้ไขสต๊อก "${name}" และอัปเดตบันทึกต้นทุนเรียบร้อย`, 'success');
+    }
+  } else {
+    isNew = true;
+    savedItem = {
+      id: 'stk_' + Date.now(),
+      name,
+      category,
+      unit,
+      qty,
+      minQty,
+      unitCost,
+      sellingPrice,
+      supplier,
+      note
+    };
+    this.data.stockItems.unshift(savedItem);
+    this.syncStockToExpenses(savedItem, null, true);
+    this.showToast(`เพิ่ม "${name}" เข้าสู่สต๊อกและบันทึกต้นทุนแล้ว`, 'success');
+  }
+
+  this.saveData();
+  this.syncRecipesWithExpenses();
+  document.getElementById('stockItemModal').classList.remove('active');
+  this.renderStock();
+  this.renderLowStockAlertView();
+  this.renderExpenses();
+  this.renderRecipes();
+  this.calculatePricing();
+  this.renderDashboard();
+}
+
+normalizeProductName(name) {
+  return String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+// ซิงค์การแก้ไขข้อมูลสต๊อกสินค้า -> รายการค่าใช้จ่าย & ต้นทุนวัตถุดิบ (Expenses)
+syncStockToExpenses(stockItem, oldItem = null, isNew = false) {
+  if (!stockItem) return;
+  if (!Array.isArray(this.data.expenses)) {
+    this.data.expenses = [];
+  }
+
+  const stockNameNorm = this.normalizeProductName(stockItem.name);
+  const oldNameNorm = oldItem ? this.normalizeProductName(oldItem.name) : '';
+
+  // ค้นหารายการค่าใช้จ่ายที่เชื่อมโยงกับสินค้านี้
+  const matchedExpenses = this.data.expenses.filter(exp => {
+    if (!exp) return false;
+    if (exp.stockItemId && String(exp.stockItemId) === String(stockItem.id)) return true;
+    if (exp.title) {
+      const expNorm = this.normalizeProductName(exp.title);
+      if (stockNameNorm && expNorm === stockNameNorm) return true;
+      if (oldNameNorm && expNorm === oldNameNorm) return true;
+    }
+    return false;
+  });
+
+  if (matchedExpenses.length > 0) {
+    // ตรวจสอบว่าจำนวนสินค้าในสต๊อกมีการแก้ไขหรือไม่
+    const isQtyChanged = oldItem && oldItem.qty !== stockItem.qty;
+
+    matchedExpenses.forEach(exp => {
+      // ผูก stockItemId ให้ตรงกัน
+      exp.stockItemId = stockItem.id;
+      exp.title = stockItem.name;
+      exp.category = stockItem.category || exp.category;
+      const isExpBulk = (Number(exp.crateBottles) > 1) || (exp.packUnit && exp.packUnit.includes('ลัง'));
+      if (!isExpBulk) {
+        exp.packUnit = stockItem.unit || exp.packUnit;
+      }
+      if (stockItem.supplier !== undefined) exp.supplier = stockItem.supplier;
+      if (stockItem.minQty !== undefined) exp.minQty = stockItem.minQty;
+
+      // หากเป็นการแก้ไขจำนวนคงเหลือในสต๊อก (และเป็นบิลที่ผูกกัน)
+      if (isQtyChanged && stockItem.qty >= 0) {
+        // หากมีบิลเดียว หรือจำนวนเดิมตรงกัน ให้ปรับจำนวนรับเข้า/ขนาดแพ็คตามสต๊อก
+        if (matchedExpenses.length === 1 || Number(exp.packSize) === Number(oldItem.qty)) {
+          if (isExpBulk) {
+            const crateCap = Number(exp.crateBottles) || 12;
+            exp.packSize = parseFloat((stockItem.qty / crateCap).toFixed(2));
+            exp.qtyDesc = `${exp.packSize} ${exp.packUnit} (${stockItem.qty} ${stockItem.unit})`;
+          } else {
+            exp.packSize = stockItem.qty;
+            exp.packUnit = stockItem.unit;
+            exp.qtyDesc = `${stockItem.qty} ${stockItem.unit}`;
           }
         }
-        this.updateStockModalPreview();
-      };
-    }
+      }
 
-    this.updateStockModalPreview();
-
-    // Wire live preview calculation listeners
-    ['stockItemQty', 'stockItemMin', 'stockItemCost', 'stockItemSellingPrice'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.oninput = () => this.updateStockModalPreview();
+      // ปรับยอดเงินรวม amount ตามราคาต่อหน่วยใหม่
+      const packSize = Number(exp.packSize) || 1;
+      const crateCap = isExpBulk ? (Number(exp.crateBottles) || 12) : 1;
+      exp.amount = parseFloat((stockItem.unitCost * packSize * crateCap).toFixed(2));
     });
-
-    modal.classList.add('active');
-    this.refreshLucide();
+  } else if (isNew && stockItem.qty > 0 && stockItem.unitCost > 0) {
+    // ถ้าเป็นการสร้างสต๊อกใหม่ที่ยังไม่มีบิลค่าใช้จ่าย ให้สร้างบันทึกต้นทุนอัตโนมัติ
+    const totalAmount = parseFloat((stockItem.unitCost * stockItem.qty).toFixed(2));
+    const todayStr = this.formatDate(new Date());
+    const newExp = {
+      id: 'e_' + Date.now(),
+      date: todayStr,
+      title: stockItem.name,
+      category: stockItem.category || 'INGREDIENT',
+      amount: totalAmount,
+      qtyDesc: `${stockItem.qty} ${stockItem.unit}`,
+      packSize: stockItem.qty,
+      packUnit: stockItem.unit,
+      crateBottles: stockItem.unit.includes('ลัง') ? 24 : null,
+      minQty: stockItem.minQty,
+      supplier: stockItem.supplier || '',
+      note: stockItem.note || 'บันทึกอัตโนมัติจากการเพิ่มสินค้าสต๊อก',
+      stockItemId: stockItem.id
+    };
+    this.data.expenses.unshift(newExp);
   }
+}
 
-  updateStockModalPreview() {
-    const qty = parseFloat(document.getElementById('stockItemQty')?.value) || 0;
-    const noAlertCb = document.getElementById('stockItemNoAlertCheckbox');
-    const minInput = document.getElementById('stockItemMin');
-    const isNoAlert = (noAlertCb && noAlertCb.checked) || (parseFloat(minInput?.value) === 0);
-    const min = isNoAlert ? 0 : (parseFloat(minInput?.value) || 0);
-    const cost = parseFloat(document.getElementById('stockItemCost')?.value) || 0;
-    const totalVal = qty * cost;
+  async deleteStockItem(itemId) {
+  const item = (this.data.stockItems || []).find(x => x.id === itemId);
+  if (!item) return;
+  if (await this.showConfirm({ message: `คุณต้องการลบ "${item.name}" ออกจากสต๊อกใช่หรือไม่?` })) {
+    this.data.stockItems = this.data.stockItems.filter(x => x.id !== itemId);
 
-    const valEl = document.getElementById('stockModalTotalValuePreview');
-    const statusEl = document.getElementById('stockModalStatusPreview');
-
-    if (valEl) valEl.textContent = this.formatCurrency(totalVal);
-    if (statusEl) {
-      if (isNoAlert) {
-        statusEl.textContent = '📦 ของใช้/ตกแต่ง (ไม่เตือนซื้อ)';
-        statusEl.className = 'pill-tag blue-tag';
-        statusEl.style.fontSize = '0.75rem';
-        statusEl.style.fontWeight = '700';
-      } else if (qty <= min) {
-        statusEl.textContent = '⚠️ ใกล้หมด (ต่ำกว่าเกณฑ์)';
-        statusEl.className = 'pill-tag red-tag';
-        statusEl.style.fontSize = '0.75rem';
-        statusEl.style.fontWeight = '700';
-      } else {
-        statusEl.textContent = '✅ สต๊อกปลอดภัย';
-        statusEl.className = 'pill-tag green-tag';
-        statusEl.style.fontSize = '0.75rem';
-        statusEl.style.fontWeight = '700';
-      }
-    }
-  }
-
-  saveStockItem() {
-    const id = document.getElementById('stockItemId').value;
-    const name = document.getElementById('stockItemName').value.trim();
-    const category = document.getElementById('stockItemCategory').value;
-    const unit = document.getElementById('stockItemUnit').value.trim() || 'หน่วย';
-    const qty = parseFloat(document.getElementById('stockItemQty').value) || 0;
-    const noAlertCb = document.getElementById('stockItemNoAlertCheckbox');
-    const minQty = (noAlertCb && noAlertCb.checked) ? 0 : (parseFloat(document.getElementById('stockItemMin').value) || 0);
-    const unitCost = parseFloat(document.getElementById('stockItemCost').value) || 0;
-    const sellingPrice = parseFloat(document.getElementById('stockItemSellingPrice')?.value) || 0;
-    const supplier = document.getElementById('stockItemSupplier')?.value.trim() || '';
-    const note = document.getElementById('stockItemNote').value.trim();
-
-    if (!name) {
-      this.showToast('กรุณาระบุชื่อสินค้า', 'error');
-      return;
-    }
-
-    if (!Array.isArray(this.data.stockItems)) {
-      this.data.stockItems = [];
-    }
-
-    let savedItem = null;
-    let isNew = false;
-
-    if (id) {
-      const idx = this.data.stockItems.findIndex(x => x.id === id);
-      if (idx !== -1) {
-        const oldItem = { ...this.data.stockItems[idx] };
-        savedItem = {
-          ...oldItem,
-          id, name, category, unit, qty, minQty, unitCost, sellingPrice, supplier, note
-        };
-        this.data.stockItems[idx] = savedItem;
-        this.syncStockToExpenses(savedItem, oldItem);
-        this.showToast(`แก้ไขสต๊อก "${name}" และอัปเดตบันทึกต้นทุนเรียบร้อย`, 'success');
-      }
-    } else {
-      isNew = true;
-      savedItem = {
-        id: 'stk_' + Date.now(),
-        name,
-        category,
-        unit,
-        qty,
-        minQty,
-        unitCost,
-        sellingPrice,
-        supplier,
-        note
-      };
-      this.data.stockItems.unshift(savedItem);
-      this.syncStockToExpenses(savedItem, null, true);
-      this.showToast(`เพิ่ม "${name}" เข้าสู่สต๊อกและบันทึกต้นทุนแล้ว`, 'success');
+    // ปลดการเชื่อมโยง stockItemId ใน expenses (คงประวัติค่าใช้จ่ายไว้ แต่ไม่ผูกกับสต๊อกนี้อีก)
+    if (Array.isArray(this.data.expenses)) {
+      this.data.expenses.forEach(exp => {
+        if (exp && String(exp.stockItemId) === String(itemId)) {
+          delete exp.stockItemId;
+        }
+      });
     }
 
     this.saveData();
     this.syncRecipesWithExpenses();
-    document.getElementById('stockItemModal').classList.remove('active');
+    this.showToast(`ลบรายการ "${item.name}" แล้ว`, 'info');
     this.renderStock();
     this.renderLowStockAlertView();
     this.renderExpenses();
@@ -11428,126 +11658,248 @@ class WaterFlowApp {
     this.calculatePricing();
     this.renderDashboard();
   }
+}
 
-  normalizeProductName(name) {
-    return String(name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+// ซิงค์การบันทึกรายจ่ายเข้าสู่สต๊อกสินค้าทันที (+ เพิ่มจำนวนสต๊อก)
+addExpenseToStock(exp) {
+  if (!Array.isArray(this.data.stockItems)) {
+    this.data.stockItems = [];
   }
 
-  // ซิงค์การแก้ไขข้อมูลสต๊อกสินค้า -> รายการค่าใช้จ่าย & ต้นทุนวัตถุดิบ (Expenses)
-  syncStockToExpenses(stockItem, oldItem = null, isNew = false) {
-    if (!stockItem) return;
-    if (!Array.isArray(this.data.expenses)) {
-      this.data.expenses = [];
+  const expTitleNorm = this.normalizeProductName(exp.title);
+  let match = this.data.stockItems.find(s => {
+    if (!s || !s.name) return false;
+    if (exp.stockItemId && String(s.id) === String(exp.stockItemId)) return true;
+    return this.normalizeProductName(s.name) === expTitleNorm;
+  });
+
+  const pricing = this.getExpenseUnitPricing(exp);
+  const isBulk = pricing ? pricing.isBulk : false;
+  const rawPackSize = pricing ? pricing.rawPackSize : (Number(exp.packSize) || 1);
+  const crateBottles = pricing ? pricing.itemsPerBulk : 1;
+  // เก็บสต๊อกเป็นชิ้นย่อย (ขวด/ใบ/ชิ้น) เมื่อเป็นหน่วยบรรจุรวม (ลัง/แพ็ค/กล่อง)
+  const stockQty = isBulk ? (rawPackSize * crateBottles) : rawPackSize;
+  const stockUnit = pricing ? pricing.pieceName : (exp.packUnit || 'หน่วย');
+  const unitCost = pricing ? pricing.costPerPiece : (rawPackSize > 0 ? (Number(exp.amount) / rawPackSize) : Number(exp.amount));
+
+  const minThreshold = (exp.minQty !== undefined && exp.minQty !== null && exp.minQty !== '')
+    ? Number(exp.minQty)
+    : Math.max(1, Math.round(stockQty * 0.25));
+
+  if (match) {
+    // มีสินค้าอยู่แล้ว -> เติมจำนวนคงเหลือเพิ่มขึ้น และอัปเดตราคาต้นทุนเฉลี่ย
+    const oldQty = Number(match.qty) || 0;
+    const newQty = oldQty + stockQty;
+    match.qty = newQty;
+    // คำนวณต้นทุนเฉลี่ยถ่วงน้ำหนักหากมีของเดิมอยู่
+    if (oldQty > 0 && match.unitCost > 0) {
+      const totalCostSum = (oldQty * Number(match.unitCost)) + (stockQty * unitCost);
+      match.unitCost = parseFloat((totalCostSum / newQty).toFixed(4));
+    } else {
+      match.unitCost = parseFloat(unitCost.toFixed(4));
+    }
+    match.unit = stockUnit;
+    if (isBulk && crateBottles > 1) {
+      match.crateBottles = crateBottles;
+      match.rawUnit = exp.packUnit || 'ลัง';
+    }
+    if (exp.netWeight) match.netWeight = exp.netWeight;
+    if (exp.netUnit) match.netUnit = exp.netUnit;
+    match.minQty = minThreshold;
+    if (exp.supplier) {
+      match.supplier = exp.supplier;
     }
 
-    const stockNameNorm = this.normalizeProductName(stockItem.name);
-    const oldNameNorm = oldItem ? this.normalizeProductName(oldItem.name) : '';
+    const supText = exp.supplier ? ` [ซื้อจาก: ${exp.supplier}]` : '';
+    const bulkUnit = exp.packUnit || 'ลัง';
+    const logNote = (isBulk && crateBottles > 1)
+      ? `รับเข้าของ ${rawPackSize} ${bulkUnit} (= ${stockQty} ${stockUnit}) จากบิลซื้อ (${this.formatThaiDate(exp.date)})${supText}`
+      : `รับเข้าของ +${stockQty} ${stockUnit} จากบิลซื้อ (${this.formatThaiDate(exp.date)})${supText}`;
+    this.logStockAction(match.name, 'RESTOCK', stockQty, newQty, match.unit || '', logNote, { itemId: match.id, date: exp.date, expenseId: exp.id });
+    exp.stockItemId = match.id;
+  } else {
+    // ยังไม่มีในสต๊อก -> เพิ่มเป็นสินค้าคงคลังรายการใหม่ทันที
+    const newItem = {
+      id: 'stk_' + Date.now() + Math.random().toString(36).substring(2, 5),
+      name: exp.title || 'สินค้าใหม่',
+      category: exp.category || (isBulk ? 'STOCK' : 'INGREDIENT'),
+      unit: stockUnit,
+      qty: stockQty,
+      minQty: minThreshold,
+      unitCost: parseFloat(unitCost.toFixed(4)),
+      supplier: exp.supplier || '',
+      crateBottles: (isBulk && crateBottles > 1) ? crateBottles : 1,
+      rawUnit: exp.packUnit || '',
+      rawPackSize: rawPackSize,
+      netWeight: exp.netWeight || null,
+      netUnit: exp.netUnit || null,
+      note: (isBulk && crateBottles > 1)
+        ? `รับเข้า ${rawPackSize} ${exp.packUnit || 'ลัง'} (= ${stockQty} ${stockUnit}) จากบิลซื้อ (${this.formatThaiDate(exp.date)})`
+        : `รับเข้าจากบิลซื้อ (${this.formatThaiDate(exp.date)})`
+    };
+    this.data.stockItems.unshift(newItem);
+    const supText = exp.supplier ? ` [ซื้อจาก: ${exp.supplier}]` : '';
+    this.logStockAction(newItem.name, 'RESTOCK', stockQty, stockQty, newItem.unit, `เพิ่มรายการใหม่ +${stockQty} ${stockUnit} จากบิลซื้อ (${this.formatThaiDate(exp.date)})${supText}`, { itemId: newItem.id, date: exp.date, expenseId: exp.id });
+    exp.stockItemId = newItem.id;
+  }
+}
 
-    // ค้นหารายการค่าใช้จ่ายที่เชื่อมโยงกับสินค้านี้
-    const matchedExpenses = this.data.expenses.filter(exp => {
-      if (!exp) return false;
-      if (exp.stockItemId && String(exp.stockItemId) === String(stockItem.id)) return true;
-      if (exp.title) {
-        const expNorm = this.normalizeProductName(exp.title);
-        if (stockNameNorm && expNorm === stockNameNorm) return true;
-        if (oldNameNorm && expNorm === oldNameNorm) return true;
-      }
-      return false;
+// ซิงค์การแก้ไขรายจ่ายเข้าสู่สต๊อกสินค้า (อัปเดตจำนวน, ต้นทุน, เกณฑ์เตือนซื้อ, ร้านค้า, ชื่อสินค้า)
+updateExpenseInStock(oldExp, updatedExp) {
+  if (!Array.isArray(this.data.stockItems)) {
+    this.data.stockItems = [];
+  }
+
+  // หา stock item เดิมที่ตรงกับ oldExp
+  let match = null;
+  if (oldExp && oldExp.stockItemId) {
+    match = this.data.stockItems.find(s => s && String(s.id) === String(oldExp.stockItemId));
+  }
+  if (!match && oldExp && oldExp.title) {
+    const oldTitleNorm = this.normalizeProductName(oldExp.title);
+    match = this.data.stockItems.find(s => {
+      if (!s || !s.name) return false;
+      return this.normalizeProductName(s.name) === oldTitleNorm;
     });
+  }
+  if (!match && updatedExp && updatedExp.title) {
+    const newTitleNorm = this.normalizeProductName(updatedExp.title);
+    match = this.data.stockItems.find(s => {
+      if (!s || !s.name) return false;
+      return this.normalizeProductName(s.name) === newTitleNorm;
+    });
+  }
 
-    if (matchedExpenses.length > 0) {
-      // ตรวจสอบว่าจำนวนสินค้าในสต๊อกมีการแก้ไขหรือไม่
-      const isQtyChanged = oldItem && oldItem.qty !== stockItem.qty;
+  if (!match) {
+    // หากยังไม่มีสต๊อกรายการนี้ ให้เพิ่มเข้าสต๊อกใหม่ทันที
+    this.addExpenseToStock(updatedExp);
+    return;
+  }
 
-      matchedExpenses.forEach(exp => {
-        // ผูก stockItemId ให้ตรงกัน
-        exp.stockItemId = stockItem.id;
-        exp.title = stockItem.name;
-        exp.category = stockItem.category || exp.category;
-        const isExpBulk = (Number(exp.crateBottles) > 1) || (exp.packUnit && exp.packUnit.includes('ลัง'));
-        if (!isExpBulk) {
-          exp.packUnit = stockItem.unit || exp.packUnit;
+  const oldPricing = this.getExpenseUnitPricing(oldExp);
+  const newPricing = this.getExpenseUnitPricing(updatedExp);
+
+  // แปลงเป็นชิ้นย่อย (ขวด/ใบ/ชิ้น) เมื่อเป็นหน่วยบรรจุรวม (ลัง/แพ็ค/กล่อง)
+  const oldRawPackSize = oldPricing ? oldPricing.rawPackSize : (Number(oldExp ? oldExp.packSize : 1) || 1);
+  const newRawPackSize = newPricing ? newPricing.rawPackSize : (Number(updatedExp ? updatedExp.packSize : 1) || 1);
+  const oldCrateBottles = oldPricing ? oldPricing.itemsPerBulk : 1;
+  const newCrateBottles = newPricing ? newPricing.itemsPerBulk : 1;
+  const oldStockQty = oldRawPackSize * oldCrateBottles;
+  const newStockQty = newRawPackSize * newCrateBottles;
+  const diffQty = newStockQty - oldStockQty;
+
+  const isBulk = newPricing ? newPricing.isBulk : false;
+  const stockUnit = newPricing ? newPricing.pieceName : (updatedExp.packUnit || match.unit || 'หน่วย');
+  const unitCost = newPricing ? newPricing.costPerPiece : (newRawPackSize > 0 ? (Number(updatedExp.amount) / newRawPackSize) : Number(updatedExp.amount));
+  const minThreshold = (updatedExp.minQty !== undefined && updatedExp.minQty !== null && updatedExp.minQty !== '')
+    ? Number(updatedExp.minQty)
+    : Math.max(1, Math.round(newStockQty * 0.25));
+
+  // ตรวจสอบว่ามีการเปลี่ยนชื่อไปตรงกับสต๊อกรายการอื่นหรือไม่
+  const newTitleNorm = this.normalizeProductName(updatedExp.title);
+  const anotherMatch = this.data.stockItems.find(s => {
+    if (!s || !s.name || (match && String(s.id) === String(match.id))) return false;
+    return this.normalizeProductName(s.name) === newTitleNorm;
+  });
+
+  if (anotherMatch) {
+    // ผู้ใช้เปลี่ยนชื่อบิลไปตรงกับสินค้าตัวอื่นที่มีอยู่แล้ว -> ตัดยอดออกจากตัวเดิม แล้วย้ายไปบวกที่ตัวใหม่
+    const prevQty = Number(match.qty) || 0;
+    match.qty = Math.max(0, prevQty - oldStockQty);
+    this.logStockAction(match.name, 'ADJUST', -oldStockQty, match.qty, match.unit || '', `ปรับแก้บิลซื้อ ย้ายรายการไปที่ "${anotherMatch.name}"`, { itemId: match.id, date: updatedExp.date });
+
+    const anotherPrevQty = Number(anotherMatch.qty) || 0;
+    const anotherNewQty = anotherPrevQty + newStockQty;
+    anotherMatch.qty = anotherNewQty;
+    anotherMatch.unitCost = parseFloat(unitCost.toFixed(4));
+    anotherMatch.minQty = minThreshold;
+    anotherMatch.unit = stockUnit;
+    if (isBulk && newPricing.itemsPerBulk > 1) {
+      anotherMatch.crateBottles = newPricing.itemsPerBulk;
+      anotherMatch.rawUnit = updatedExp.packUnit;
+    }
+    if (updatedExp.supplier) anotherMatch.supplier = updatedExp.supplier;
+    if (updatedExp.category) anotherMatch.category = updatedExp.category;
+
+    this.logStockAction(anotherMatch.name, 'RESTOCK', newStockQty, anotherNewQty, anotherMatch.unit || '', `รับเข้าจากการแก้ไขบิลซื้อ (${this.formatThaiDate(updatedExp.date)})`, { itemId: anotherMatch.id, date: updatedExp.date });
+    updatedExp.stockItemId = anotherMatch.id;
+  } else {
+    // รายการเดิม -> อัปเดตข้อมูลทั้งหมดตามที่แก้ไข
+    const currentQty = Number(match.qty) || 0;
+    const newQty = Math.max(0, currentQty + diffQty);
+    match.name = updatedExp.title || match.name;
+    match.qty = newQty;
+    match.unitCost = parseFloat(unitCost.toFixed(4));
+    match.unit = stockUnit;
+    if (isBulk && newPricing.itemsPerBulk > 1) {
+      match.crateBottles = newPricing.itemsPerBulk;
+      match.rawUnit = updatedExp.packUnit;
+    }
+    if (updatedExp.netWeight) match.netWeight = updatedExp.netWeight;
+    if (updatedExp.netUnit) match.netUnit = updatedExp.netUnit;
+    match.category = updatedExp.category || match.category || (isBulk ? 'STOCK' : 'INGREDIENT');
+    match.minQty = minThreshold;
+    if (updatedExp.supplier !== undefined) {
+      match.supplier = updatedExp.supplier;
+    }
+
+    const supText = updatedExp.supplier ? ` [ร้าน: ${updatedExp.supplier}]` : '';
+    const diffText = diffQty !== 0 ? ` (ปรับจำนวน ${diffQty >= 0 ? '+' : ''}${diffQty} ${match.unit} คงเหลือ ${newQty})` : '';
+    const crateSub = (isBulk && newPricing.itemsPerBulk > 1) ? ` [${updatedExp.packSize} ${updatedExp.packUnit} @ ${newPricing.itemsPerBulk} ${match.unit}/${updatedExp.packUnit}]` : '';
+    const logNote = `แก้ไขบิลซื้อ & สต๊อก${diffText}${crateSub} ทุน ฿${match.unitCost}/${match.unit} เกณฑ์เตือน ${match.minQty}${supText}`;
+    this.logStockAction(match.name, 'ADJUST', diffQty, newQty, match.unit || '', logNote, { itemId: match.id, date: updatedExp.date, expenseId: updatedExp.id });
+    // อัปเดตวันที่ของ log เดิมที่ผูกกับบิลนี้ให้ตรงกับวันที่บิลล่าสุดด้วย
+    if (updatedExp.id && updatedExp.date && Array.isArray(this.data.stockLogs)) {
+      const newDateStr = String(updatedExp.date).substring(0, 10);
+      this.data.stockLogs.forEach(l => {
+        if (l && String(l.expenseId || '') === String(updatedExp.id)) {
+          l.date = newDateStr;
         }
-        if (stockItem.supplier !== undefined) exp.supplier = stockItem.supplier;
-        if (stockItem.minQty !== undefined) exp.minQty = stockItem.minQty;
-
-        // หากเป็นการแก้ไขจำนวนคงเหลือในสต๊อก (และเป็นบิลที่ผูกกัน)
-        if (isQtyChanged && stockItem.qty >= 0) {
-          // หากมีบิลเดียว หรือจำนวนเดิมตรงกัน ให้ปรับจำนวนรับเข้า/ขนาดแพ็คตามสต๊อก
-          if (matchedExpenses.length === 1 || Number(exp.packSize) === Number(oldItem.qty)) {
-            if (isExpBulk) {
-              const crateCap = Number(exp.crateBottles) || 12;
-              exp.packSize = parseFloat((stockItem.qty / crateCap).toFixed(2));
-              exp.qtyDesc = `${exp.packSize} ${exp.packUnit} (${stockItem.qty} ${stockItem.unit})`;
-            } else {
-              exp.packSize = stockItem.qty;
-              exp.packUnit = stockItem.unit;
-              exp.qtyDesc = `${stockItem.qty} ${stockItem.unit}`;
-            }
-          }
-        }
-
-        // ปรับยอดเงินรวม amount ตามราคาต่อหน่วยใหม่
-        const packSize = Number(exp.packSize) || 1;
-        const crateCap = isExpBulk ? (Number(exp.crateBottles) || 12) : 1;
-        exp.amount = parseFloat((stockItem.unitCost * packSize * crateCap).toFixed(2));
       });
-    } else if (isNew && stockItem.qty > 0 && stockItem.unitCost > 0) {
-      // ถ้าเป็นการสร้างสต๊อกใหม่ที่ยังไม่มีบิลค่าใช้จ่าย ให้สร้างบันทึกต้นทุนอัตโนมัติ
-      const totalAmount = parseFloat((stockItem.unitCost * stockItem.qty).toFixed(2));
-      const todayStr = this.formatDate(new Date());
-      const newExp = {
-        id: 'e_' + Date.now(),
-        date: todayStr,
-        title: stockItem.name,
-        category: stockItem.category || 'INGREDIENT',
-        amount: totalAmount,
-        qtyDesc: `${stockItem.qty} ${stockItem.unit}`,
-        packSize: stockItem.qty,
-        packUnit: stockItem.unit,
-        crateBottles: stockItem.unit.includes('ลัง') ? 24 : null,
-        minQty: stockItem.minQty,
-        supplier: stockItem.supplier || '',
-        note: stockItem.note || 'บันทึกอัตโนมัติจากการเพิ่มสินค้าสต๊อก',
-        stockItemId: stockItem.id
-      };
-      this.data.expenses.unshift(newExp);
     }
+    updatedExp.stockItemId = match.id;
+  }
+}
+
+// หักสต๊อกเมื่อมีการลบรายการค่าใช้จ่าย
+removeExpenseFromStock(exp) {
+  if (!Array.isArray(this.data.stockItems) || !exp) return;
+  const pricing = this.getExpenseUnitPricing(exp);
+  const isBulk = pricing ? pricing.isBulk : false;
+  const rawPackSize = pricing ? pricing.rawPackSize : (Number(exp.packSize) || 1);
+  const crateBottles = pricing ? pricing.itemsPerBulk : 1;
+  const qtyToRemove = isBulk ? (rawPackSize * crateBottles) : rawPackSize;
+  let match = null;
+  if (exp.stockItemId) {
+    match = this.data.stockItems.find(s => s && String(s.id) === String(exp.stockItemId));
+  }
+  if (!match && exp.title) {
+    const expTitleNorm = this.normalizeProductName(exp.title);
+    match = this.data.stockItems.find(s => {
+      if (!s || !s.name) return false;
+      return this.normalizeProductName(s.name) === expTitleNorm;
+    });
   }
 
-  async deleteStockItem(itemId) {
-    const item = (this.data.stockItems || []).find(x => x.id === itemId);
-    if (!item) return;
-    if (await this.showConfirm({ message: `คุณต้องการลบ "${item.name}" ออกจากสต๊อกใช่หรือไม่?` })) {
-      this.data.stockItems = this.data.stockItems.filter(x => x.id !== itemId);
+  if (match) {
+    const oldQty = Number(match.qty) || 0;
+    const newQty = Math.max(0, oldQty - qtyToRemove);
+    match.qty = newQty;
+    this.logStockAction(match.name, 'ADJUST', -qtyToRemove, newQty, match.unit || '', `หักสต๊อกจากลบบิลซื้อ -${qtyToRemove} ${match.unit} (${this.formatThaiDate(exp.date)})`, { itemId: match.id, date: exp.date });
+  }
+}
 
-      // ปลดการเชื่อมโยง stockItemId ใน expenses (คงประวัติค่าใช้จ่ายไว้ แต่ไม่ผูกกับสต๊อกนี้อีก)
-      if (Array.isArray(this.data.expenses)) {
-        this.data.expenses.forEach(exp => {
-          if (exp && String(exp.stockItemId) === String(itemId)) {
-            delete exp.stockItemId;
-          }
-        });
-      }
-
-      this.saveData();
-      this.syncRecipesWithExpenses();
-      this.showToast(`ลบรายการ "${item.name}" แล้ว`, 'info');
-      this.renderStock();
-      this.renderLowStockAlertView();
-      this.renderExpenses();
-      this.renderRecipes();
-      this.calculatePricing();
-      this.renderDashboard();
-    }
+// ซิงค์ยอดซื้อจากรายการค่าใช้จ่ายเข้าสู่ระบบสต๊อกอัตโนมัติ (Manual trigger)
+syncStockFromExpenses() {
+  const expenses = this.data.expenses || [];
+  if (!Array.isArray(this.data.stockItems)) {
+    this.data.stockItems = [];
   }
 
-  // ซิงค์การบันทึกรายจ่ายเข้าสู่สต๊อกสินค้าทันที (+ เพิ่มจำนวนสต๊อก)
-  addExpenseToStock(exp) {
-    if (!Array.isArray(this.data.stockItems)) {
-      this.data.stockItems = [];
-    }
+  let syncedCount = 0;
 
+  expenses.forEach(exp => {
+    if (!exp || !exp.title) return;
     const expTitleNorm = this.normalizeProductName(exp.title);
     let match = this.data.stockItems.find(s => {
       if (!s || !s.name) return false;
@@ -11564,22 +11916,12 @@ class WaterFlowApp {
     const stockUnit = pricing ? pricing.pieceName : (exp.packUnit || 'หน่วย');
     const unitCost = pricing ? pricing.costPerPiece : (rawPackSize > 0 ? (Number(exp.amount) / rawPackSize) : Number(exp.amount));
 
-    const minThreshold = (exp.minQty !== undefined && exp.minQty !== null && exp.minQty !== '')
+    const effectiveMin = (exp.minQty !== undefined && exp.minQty !== null && exp.minQty !== '')
       ? Number(exp.minQty)
       : Math.max(1, Math.round(stockQty * 0.25));
 
     if (match) {
-      // มีสินค้าอยู่แล้ว -> เติมจำนวนคงเหลือเพิ่มขึ้น และอัปเดตราคาต้นทุนเฉลี่ย
-      const oldQty = Number(match.qty) || 0;
-      const newQty = oldQty + stockQty;
-      match.qty = newQty;
-      // คำนวณต้นทุนเฉลี่ยถ่วงน้ำหนักหากมีของเดิมอยู่
-      if (oldQty > 0 && match.unitCost > 0) {
-        const totalCostSum = (oldQty * Number(match.unitCost)) + (stockQty * unitCost);
-        match.unitCost = parseFloat((totalCostSum / newQty).toFixed(4));
-      } else {
-        match.unitCost = parseFloat(unitCost.toFixed(4));
-      }
+      match.unitCost = parseFloat(unitCost.toFixed(4));
       match.unit = stockUnit;
       if (isBulk && crateBottles > 1) {
         match.crateBottles = crateBottles;
@@ -11587,27 +11929,19 @@ class WaterFlowApp {
       }
       if (exp.netWeight) match.netWeight = exp.netWeight;
       if (exp.netUnit) match.netUnit = exp.netUnit;
-      match.minQty = minThreshold;
-      if (exp.supplier) {
-        match.supplier = exp.supplier;
-      }
-
-      const supText = exp.supplier ? ` [ซื้อจาก: ${exp.supplier}]` : '';
-      const bulkUnit = exp.packUnit || 'ลัง';
-      const logNote = (isBulk && crateBottles > 1)
-        ? `รับเข้าของ ${rawPackSize} ${bulkUnit} (= ${stockQty} ${stockUnit}) จากบิลซื้อ (${this.formatThaiDate(exp.date)})${supText}`
-        : `รับเข้าของ +${stockQty} ${stockUnit} จากบิลซื้อ (${this.formatThaiDate(exp.date)})${supText}`;
-      this.logStockAction(match.name, 'RESTOCK', stockQty, newQty, match.unit || '', logNote, { itemId: match.id, date: exp.date, expenseId: exp.id });
-      exp.stockItemId = match.id;
+      if (exp.supplier && !match.supplier) match.supplier = exp.supplier;
+      if (exp.minQty !== undefined && exp.minQty !== null && exp.minQty !== '') match.minQty = Number(exp.minQty);
+      if (!exp.stockItemId) exp.stockItemId = match.id;
+      syncedCount++;
     } else {
-      // ยังไม่มีในสต๊อก -> เพิ่มเป็นสินค้าคงคลังรายการใหม่ทันที
+      const pieceName = pricing ? pricing.pieceName : (exp.packUnit || 'ชิ้น');
       const newItem = {
         id: 'stk_' + Date.now() + Math.random().toString(36).substring(2, 5),
-        name: exp.title || 'สินค้าใหม่',
+        name: exp.title,
         category: exp.category || (isBulk ? 'STOCK' : 'INGREDIENT'),
         unit: stockUnit,
         qty: stockQty,
-        minQty: minThreshold,
+        minQty: effectiveMin,
         unitCost: parseFloat(unitCost.toFixed(4)),
         supplier: exp.supplier || '',
         crateBottles: (isBulk && crateBottles > 1) ? crateBottles : 1,
@@ -11616,442 +11950,226 @@ class WaterFlowApp {
         netWeight: exp.netWeight || null,
         netUnit: exp.netUnit || null,
         note: (isBulk && crateBottles > 1)
-          ? `รับเข้า ${rawPackSize} ${exp.packUnit || 'ลัง'} (= ${stockQty} ${stockUnit}) จากบิลซื้อ (${this.formatThaiDate(exp.date)})`
-          : `รับเข้าจากบิลซื้อ (${this.formatThaiDate(exp.date)})`
+          ? `ซิงค์อัตโนมัติจากบิลซื้อ ${rawPackSize} ${exp.packUnit || 'ลัง'} (= ${stockQty} ${pieceName})`
+          : `ซิงค์อัตโนมัติจากบิลซื้อ (${this.formatThaiDate(exp.date)})`
       };
-      this.data.stockItems.unshift(newItem);
-      const supText = exp.supplier ? ` [ซื้อจาก: ${exp.supplier}]` : '';
-      this.logStockAction(newItem.name, 'RESTOCK', stockQty, stockQty, newItem.unit, `เพิ่มรายการใหม่ +${stockQty} ${stockUnit} จากบิลซื้อ (${this.formatThaiDate(exp.date)})${supText}`, { itemId: newItem.id, date: exp.date, expenseId: exp.id });
+      this.data.stockItems.push(newItem);
       exp.stockItemId = newItem.id;
+      syncedCount++;
     }
+  });
+
+  this.saveData();
+  this.renderStock();
+  this.renderLowStockAlertView();
+  this.renderDashboard();
+  this.showToast(`ซิงค์ข้อมูลกับรายการซื้อของสำเร็จ (${syncedCount} รายการได้รับการเชื่อมโยง)`, 'success');
+}
+
+// Helper to parse supplier string: detects URLs (Shopee, Lazada, TikTok, Makro, etc.)
+parseSupplier(raw) {
+  if (!raw || typeof raw !== 'string') {
+    return { isUrl: false, name: '', url: '', domain: '' };
   }
+  const trimmed = raw.trim();
+  const urlPattern = /^(https?:\/\/|www\.)[^\s]+/i;
+  const match = trimmed.match(urlPattern);
 
-  // ซิงค์การแก้ไขรายจ่ายเข้าสู่สต๊อกสินค้า (อัปเดตจำนวน, ต้นทุน, เกณฑ์เตือนซื้อ, ร้านค้า, ชื่อสินค้า)
-  updateExpenseInStock(oldExp, updatedExp) {
-    if (!Array.isArray(this.data.stockItems)) {
-      this.data.stockItems = [];
+  if (match) {
+    let fullUrl = match[0];
+    if (!fullUrl.startsWith('http://') && !fullUrl.startsWith('https://')) {
+      fullUrl = 'https://' + fullUrl;
     }
 
-    // หา stock item เดิมที่ตรงกับ oldExp
-    let match = null;
-    if (oldExp && oldExp.stockItemId) {
-      match = this.data.stockItems.find(s => s && String(s.id) === String(oldExp.stockItemId));
-    }
-    if (!match && oldExp && oldExp.title) {
-      const oldTitleNorm = this.normalizeProductName(oldExp.title);
-      match = this.data.stockItems.find(s => {
-        if (!s || !s.name) return false;
-        return this.normalizeProductName(s.name) === oldTitleNorm;
-      });
-    }
-    if (!match && updatedExp && updatedExp.title) {
-      const newTitleNorm = this.normalizeProductName(updatedExp.title);
-      match = this.data.stockItems.find(s => {
-        if (!s || !s.name) return false;
-        return this.normalizeProductName(s.name) === newTitleNorm;
-      });
+    let domainName = '';
+    try {
+      const parsed = new URL(fullUrl);
+      domainName = parsed.hostname.replace(/^www\./i, '');
+    } catch (e) {
+      domainName = fullUrl.replace(/https?:\/\//i, '').split('/')[0];
     }
 
-    if (!match) {
-      // หากยังไม่มีสต๊อกรายการนี้ ให้เพิ่มเข้าสต๊อกใหม่ทันที
-      this.addExpenseToStock(updatedExp);
-      return;
-    }
-
-    const oldPricing = this.getExpenseUnitPricing(oldExp);
-    const newPricing = this.getExpenseUnitPricing(updatedExp);
-
-    // แปลงเป็นชิ้นย่อย (ขวด/ใบ/ชิ้น) เมื่อเป็นหน่วยบรรจุรวม (ลัง/แพ็ค/กล่อง)
-    const oldRawPackSize = oldPricing ? oldPricing.rawPackSize : (Number(oldExp ? oldExp.packSize : 1) || 1);
-    const newRawPackSize = newPricing ? newPricing.rawPackSize : (Number(updatedExp ? updatedExp.packSize : 1) || 1);
-    const oldCrateBottles = oldPricing ? oldPricing.itemsPerBulk : 1;
-    const newCrateBottles = newPricing ? newPricing.itemsPerBulk : 1;
-    const oldStockQty = oldRawPackSize * oldCrateBottles;
-    const newStockQty = newRawPackSize * newCrateBottles;
-    const diffQty = newStockQty - oldStockQty;
-
-    const isBulk = newPricing ? newPricing.isBulk : false;
-    const stockUnit = newPricing ? newPricing.pieceName : (updatedExp.packUnit || match.unit || 'หน่วย');
-    const unitCost = newPricing ? newPricing.costPerPiece : (newRawPackSize > 0 ? (Number(updatedExp.amount) / newRawPackSize) : Number(updatedExp.amount));
-    const minThreshold = (updatedExp.minQty !== undefined && updatedExp.minQty !== null && updatedExp.minQty !== '')
-      ? Number(updatedExp.minQty)
-      : Math.max(1, Math.round(newStockQty * 0.25));
-
-    // ตรวจสอบว่ามีการเปลี่ยนชื่อไปตรงกับสต๊อกรายการอื่นหรือไม่
-    const newTitleNorm = this.normalizeProductName(updatedExp.title);
-    const anotherMatch = this.data.stockItems.find(s => {
-      if (!s || !s.name || (match && String(s.id) === String(match.id))) return false;
-      return this.normalizeProductName(s.name) === newTitleNorm;
-    });
-
-    if (anotherMatch) {
-      // ผู้ใช้เปลี่ยนชื่อบิลไปตรงกับสินค้าตัวอื่นที่มีอยู่แล้ว -> ตัดยอดออกจากตัวเดิม แล้วย้ายไปบวกที่ตัวใหม่
-      const prevQty = Number(match.qty) || 0;
-      match.qty = Math.max(0, prevQty - oldStockQty);
-      this.logStockAction(match.name, 'ADJUST', -oldStockQty, match.qty, match.unit || '', `ปรับแก้บิลซื้อ ย้ายรายการไปที่ "${anotherMatch.name}"`, { itemId: match.id, date: updatedExp.date });
-
-      const anotherPrevQty = Number(anotherMatch.qty) || 0;
-      const anotherNewQty = anotherPrevQty + newStockQty;
-      anotherMatch.qty = anotherNewQty;
-      anotherMatch.unitCost = parseFloat(unitCost.toFixed(4));
-      anotherMatch.minQty = minThreshold;
-      anotherMatch.unit = stockUnit;
-      if (isBulk && newPricing.itemsPerBulk > 1) {
-        anotherMatch.crateBottles = newPricing.itemsPerBulk;
-        anotherMatch.rawUnit = updatedExp.packUnit;
-      }
-      if (updatedExp.supplier) anotherMatch.supplier = updatedExp.supplier;
-      if (updatedExp.category) anotherMatch.category = updatedExp.category;
-
-      this.logStockAction(anotherMatch.name, 'RESTOCK', newStockQty, anotherNewQty, anotherMatch.unit || '', `รับเข้าจากการแก้ไขบิลซื้อ (${this.formatThaiDate(updatedExp.date)})`, { itemId: anotherMatch.id, date: updatedExp.date });
-      updatedExp.stockItemId = anotherMatch.id;
-    } else {
-      // รายการเดิม -> อัปเดตข้อมูลทั้งหมดตามที่แก้ไข
-      const currentQty = Number(match.qty) || 0;
-      const newQty = Math.max(0, currentQty + diffQty);
-      match.name = updatedExp.title || match.name;
-      match.qty = newQty;
-      match.unitCost = parseFloat(unitCost.toFixed(4));
-      match.unit = stockUnit;
-      if (isBulk && newPricing.itemsPerBulk > 1) {
-        match.crateBottles = newPricing.itemsPerBulk;
-        match.rawUnit = updatedExp.packUnit;
-      }
-      if (updatedExp.netWeight) match.netWeight = updatedExp.netWeight;
-      if (updatedExp.netUnit) match.netUnit = updatedExp.netUnit;
-      match.category = updatedExp.category || match.category || (isBulk ? 'STOCK' : 'INGREDIENT');
-      match.minQty = minThreshold;
-      if (updatedExp.supplier !== undefined) {
-        match.supplier = updatedExp.supplier;
-      }
-
-      const supText = updatedExp.supplier ? ` [ร้าน: ${updatedExp.supplier}]` : '';
-      const diffText = diffQty !== 0 ? ` (ปรับจำนวน ${diffQty >= 0 ? '+' : ''}${diffQty} ${match.unit} คงเหลือ ${newQty})` : '';
-      const crateSub = (isBulk && newPricing.itemsPerBulk > 1) ? ` [${updatedExp.packSize} ${updatedExp.packUnit} @ ${newPricing.itemsPerBulk} ${match.unit}/${updatedExp.packUnit}]` : '';
-      const logNote = `แก้ไขบิลซื้อ & สต๊อก${diffText}${crateSub} ทุน ฿${match.unitCost}/${match.unit} เกณฑ์เตือน ${match.minQty}${supText}`;
-      this.logStockAction(match.name, 'ADJUST', diffQty, newQty, match.unit || '', logNote, { itemId: match.id, date: updatedExp.date, expenseId: updatedExp.id });
-      // อัปเดตวันที่ของ log เดิมที่ผูกกับบิลนี้ให้ตรงกับวันที่บิลล่าสุดด้วย
-      if (updatedExp.id && updatedExp.date && Array.isArray(this.data.stockLogs)) {
-        const newDateStr = String(updatedExp.date).substring(0, 10);
-        this.data.stockLogs.forEach(l => {
-          if (l && String(l.expenseId || '') === String(updatedExp.id)) {
-            l.date = newDateStr;
-          }
-        });
-      }
-      updatedExp.stockItemId = match.id;
-    }
-  }
-
-  // หักสต๊อกเมื่อมีการลบรายการค่าใช้จ่าย
-  removeExpenseFromStock(exp) {
-    if (!Array.isArray(this.data.stockItems) || !exp) return;
-    const pricing = this.getExpenseUnitPricing(exp);
-    const isBulk = pricing ? pricing.isBulk : false;
-    const rawPackSize = pricing ? pricing.rawPackSize : (Number(exp.packSize) || 1);
-    const crateBottles = pricing ? pricing.itemsPerBulk : 1;
-    const qtyToRemove = isBulk ? (rawPackSize * crateBottles) : rawPackSize;
-    let match = null;
-    if (exp.stockItemId) {
-      match = this.data.stockItems.find(s => s && String(s.id) === String(exp.stockItemId));
-    }
-    if (!match && exp.title) {
-      const expTitleNorm = this.normalizeProductName(exp.title);
-      match = this.data.stockItems.find(s => {
-        if (!s || !s.name) return false;
-        return this.normalizeProductName(s.name) === expTitleNorm;
-      });
-    }
-
-    if (match) {
-      const oldQty = Number(match.qty) || 0;
-      const newQty = Math.max(0, oldQty - qtyToRemove);
-      match.qty = newQty;
-      this.logStockAction(match.name, 'ADJUST', -qtyToRemove, newQty, match.unit || '', `หักสต๊อกจากลบบิลซื้อ -${qtyToRemove} ${match.unit} (${this.formatThaiDate(exp.date)})`, { itemId: match.id, date: exp.date });
-    }
-  }
-
-  // ซิงค์ยอดซื้อจากรายการค่าใช้จ่ายเข้าสู่ระบบสต๊อกอัตโนมัติ (Manual trigger)
-  syncStockFromExpenses() {
-    const expenses = this.data.expenses || [];
-    if (!Array.isArray(this.data.stockItems)) {
-      this.data.stockItems = [];
-    }
-
-    let syncedCount = 0;
-
-    expenses.forEach(exp => {
-      if (!exp || !exp.title) return;
-      const expTitleNorm = this.normalizeProductName(exp.title);
-      let match = this.data.stockItems.find(s => {
-        if (!s || !s.name) return false;
-        if (exp.stockItemId && String(s.id) === String(exp.stockItemId)) return true;
-        return this.normalizeProductName(s.name) === expTitleNorm;
-      });
-
-      const pricing = this.getExpenseUnitPricing(exp);
-      const isBulk = pricing ? pricing.isBulk : false;
-      const rawPackSize = pricing ? pricing.rawPackSize : (Number(exp.packSize) || 1);
-      const crateBottles = pricing ? pricing.itemsPerBulk : 1;
-      // เก็บสต๊อกเป็นชิ้นย่อย (ขวด/ใบ/ชิ้น) เมื่อเป็นหน่วยบรรจุรวม (ลัง/แพ็ค/กล่อง)
-      const stockQty = isBulk ? (rawPackSize * crateBottles) : rawPackSize;
-      const stockUnit = pricing ? pricing.pieceName : (exp.packUnit || 'หน่วย');
-      const unitCost = pricing ? pricing.costPerPiece : (rawPackSize > 0 ? (Number(exp.amount) / rawPackSize) : Number(exp.amount));
-
-      const effectiveMin = (exp.minQty !== undefined && exp.minQty !== null && exp.minQty !== '')
-        ? Number(exp.minQty)
-        : Math.max(1, Math.round(stockQty * 0.25));
-
-      if (match) {
-        match.unitCost = parseFloat(unitCost.toFixed(4));
-        match.unit = stockUnit;
-        if (isBulk && crateBottles > 1) {
-          match.crateBottles = crateBottles;
-          match.rawUnit = exp.packUnit || 'ลัง';
-        }
-        if (exp.netWeight) match.netWeight = exp.netWeight;
-        if (exp.netUnit) match.netUnit = exp.netUnit;
-        if (exp.supplier && !match.supplier) match.supplier = exp.supplier;
-        if (exp.minQty !== undefined && exp.minQty !== null && exp.minQty !== '') match.minQty = Number(exp.minQty);
-        if (!exp.stockItemId) exp.stockItemId = match.id;
-        syncedCount++;
-      } else {
-        const pieceName = pricing ? pricing.pieceName : (exp.packUnit || 'ชิ้น');
-        const newItem = {
-          id: 'stk_' + Date.now() + Math.random().toString(36).substring(2, 5),
-          name: exp.title,
-          category: exp.category || (isBulk ? 'STOCK' : 'INGREDIENT'),
-          unit: stockUnit,
-          qty: stockQty,
-          minQty: effectiveMin,
-          unitCost: parseFloat(unitCost.toFixed(4)),
-          supplier: exp.supplier || '',
-          crateBottles: (isBulk && crateBottles > 1) ? crateBottles : 1,
-          rawUnit: exp.packUnit || '',
-          rawPackSize: rawPackSize,
-          netWeight: exp.netWeight || null,
-          netUnit: exp.netUnit || null,
-          note: (isBulk && crateBottles > 1)
-            ? `ซิงค์อัตโนมัติจากบิลซื้อ ${rawPackSize} ${exp.packUnit || 'ลัง'} (= ${stockQty} ${pieceName})`
-            : `ซิงค์อัตโนมัติจากบิลซื้อ (${this.formatThaiDate(exp.date)})`
-        };
-        this.data.stockItems.push(newItem);
-        exp.stockItemId = newItem.id;
-        syncedCount++;
-      }
-    });
-
-    this.saveData();
-    this.renderStock();
-    this.renderLowStockAlertView();
-    this.renderDashboard();
-    this.showToast(`ซิงค์ข้อมูลกับรายการซื้อของสำเร็จ (${syncedCount} รายการได้รับการเชื่อมโยง)`, 'success');
-  }
-
-  // Helper to parse supplier string: detects URLs (Shopee, Lazada, TikTok, Makro, etc.)
-  parseSupplier(raw) {
-    if (!raw || typeof raw !== 'string') {
-      return { isUrl: false, name: '', url: '', domain: '' };
-    }
-    const trimmed = raw.trim();
-    const urlPattern = /^(https?:\/\/|www\.)[^\s]+/i;
-    const match = trimmed.match(urlPattern);
-
-    if (match) {
-      let fullUrl = match[0];
-      if (!fullUrl.startsWith('http://') && !fullUrl.startsWith('https://')) {
-        fullUrl = 'https://' + fullUrl;
-      }
-
-      let domainName = '';
-      try {
-        const parsed = new URL(fullUrl);
-        domainName = parsed.hostname.replace(/^www\./i, '');
-      } catch (e) {
-        domainName = fullUrl.replace(/https?:\/\//i, '').split('/')[0];
-      }
-
-      let brand = '';
-      const dLower = domainName.toLowerCase();
-      if (dLower.includes('shopee')) brand = 'Shopee';
-      else if (dLower.includes('lazada')) brand = 'Lazada';
-      else if (dLower.includes('tiktok')) brand = 'TikTok Shop';
-      else if (dLower.includes('makro') || dLower.includes('makroclick')) brand = 'Makro (แม็คโคร)';
-      else if (dLower.includes('lotuss') || dLower.includes('lotus')) brand = "Lotus's (โลตัส)";
-      else if (dLower.includes('bigc')) brand = 'Big C';
-      else if (dLower.includes('lineman') || dLower.includes('line.me')) brand = 'LINE / LINE MAN';
-      else if (dLower.includes('facebook')) brand = 'Facebook';
-      else brand = domainName;
-
-      return {
-        isUrl: true,
-        name: brand,
-        url: fullUrl,
-        displayLabel: `${brand} (เปิดลิ้งก์สั่งซื้อ)`
-      };
-    }
+    let brand = '';
+    const dLower = domainName.toLowerCase();
+    if (dLower.includes('shopee')) brand = 'Shopee';
+    else if (dLower.includes('lazada')) brand = 'Lazada';
+    else if (dLower.includes('tiktok')) brand = 'TikTok Shop';
+    else if (dLower.includes('makro') || dLower.includes('makroclick')) brand = 'Makro (แม็คโคร)';
+    else if (dLower.includes('lotuss') || dLower.includes('lotus')) brand = "Lotus's (โลตัส)";
+    else if (dLower.includes('bigc')) brand = 'Big C';
+    else if (dLower.includes('lineman') || dLower.includes('line.me')) brand = 'LINE / LINE MAN';
+    else if (dLower.includes('facebook')) brand = 'Facebook';
+    else brand = domainName;
 
     return {
-      isUrl: false,
-      name: trimmed,
-      url: '',
-      domain: '',
-      displayLabel: trimmed
+      isUrl: true,
+      name: brand,
+      url: fullUrl,
+      displayLabel: `${brand} (เปิดลิ้งก์สั่งซื้อ)`
     };
   }
 
-  // ==========================================
-  // Redesigned Low Stock Alert Page Rendering
-  // ==========================================
-  filterLowStockBySupplier(supplierKey) {
-    if (this.currentLowStockSupplierFilter === supplierKey) {
-      this.currentLowStockSupplierFilter = 'ALL';
-    } else {
-      this.currentLowStockSupplierFilter = supplierKey;
-    }
-    this.renderLowStockAlertView();
-  }
+  return {
+    isUrl: false,
+    name: trimmed,
+    url: '',
+    domain: '',
+    displayLabel: trimmed
+  };
+}
 
-  setLowStockCategoryFilter(cat) {
-    this.currentLowStockCategoryFilter = cat || 'ALL';
-    document.querySelectorAll('#lowStockCategoryPills .figma-pill-filter').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.cat === this.currentLowStockCategoryFilter);
-    });
-    this.renderLowStockAlertView();
+// ==========================================
+// Redesigned Low Stock Alert Page Rendering
+// ==========================================
+filterLowStockBySupplier(supplierKey) {
+  if (this.currentLowStockSupplierFilter === supplierKey) {
+    this.currentLowStockSupplierFilter = 'ALL';
+  } else {
+    this.currentLowStockSupplierFilter = supplierKey;
   }
+  this.renderLowStockAlertView();
+}
 
-  clearSearchInput(inputId, renderMethod) {
-    const el = document.getElementById(inputId);
-    if (el) {
-      el.value = '';
-      if (renderMethod && typeof this[renderMethod] === 'function') {
-        this[renderMethod]();
-      }
-      el.focus();
-    } else if (renderMethod && typeof this[renderMethod] === 'function') {
+setLowStockCategoryFilter(cat) {
+  this.currentLowStockCategoryFilter = cat || 'ALL';
+  document.querySelectorAll('#lowStockCategoryPills .figma-pill-filter').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.cat === this.currentLowStockCategoryFilter);
+  });
+  this.renderLowStockAlertView();
+}
+
+clearSearchInput(inputId, renderMethod) {
+  const el = document.getElementById(inputId);
+  if (el) {
+    el.value = '';
+    if (renderMethod && typeof this[renderMethod] === 'function') {
       this[renderMethod]();
     }
+    el.focus();
+  } else if (renderMethod && typeof this[renderMethod] === 'function') {
+    this[renderMethod]();
   }
+}
 
-  resetLowStockFilters() {
+resetLowStockFilters() {
+  this.currentLowStockSupplierFilter = 'ALL';
+  this.currentLowStockCategoryFilter = 'ALL';
+  const searchInput = document.getElementById('lowStockSearchInput');
+  if (searchInput) searchInput.value = '';
+  document.querySelectorAll('#lowStockCategoryPills .figma-pill-filter').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.cat === 'ALL');
+  });
+  this.renderLowStockAlertView();
+}
+
+renderLowStockAlertView() {
+  const list = this.data.stockItems || [];
+  const container = document.getElementById('lowStockCardsContainer');
+  if (!container) return;
+
+  if (!this.currentLowStockSupplierFilter) {
     this.currentLowStockSupplierFilter = 'ALL';
+  }
+  if (!this.currentLowStockCategoryFilter) {
     this.currentLowStockCategoryFilter = 'ALL';
-    const searchInput = document.getElementById('lowStockSearchInput');
-    if (searchInput) searchInput.value = '';
-    document.querySelectorAll('#lowStockCategoryPills .figma-pill-filter').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.cat === 'ALL');
-    });
-    this.renderLowStockAlertView();
   }
 
-  renderLowStockAlertView() {
-    const list = this.data.stockItems || [];
-    const container = document.getElementById('lowStockCardsContainer');
-    if (!container) return;
+  // รวมรายการที่วิกฤต:
+  // 1. สต๊อกเหลือ 0 หรือติดลบ (หมดสต๊อกเกลี้ยงร้าน ย้ายมาจากหน้าสต๊อกหลัก)
+  // 2. มี minQty > 0 และ qty <= minQty (ใกล้หมดต่ำกว่าเกณฑ์)
+  const lowItems = list.filter(item => {
+    const qty = Number(item.qty) || 0;
+    const min = Number(item.minQty) || 0;
+    const isOutOfStock = qty <= 0;
+    const isLow = (min > 0 && qty <= min) || isOutOfStock;
+    return isLow;
+  });
 
-    if (!this.currentLowStockSupplierFilter) {
-      this.currentLowStockSupplierFilter = 'ALL';
+  // เรียงลำดับ: สินค้าที่เหลือ 0 (หมดเกลี้ยง) ขึ้นมาก่อนเป็นลำดับแรกสุด
+  lowItems.sort((a, b) => {
+    const aQty = Number(a.qty) || 0;
+    const bQty = Number(b.qty) || 0;
+    const aZero = aQty <= 0 ? 0 : 1;
+    const bZero = bQty <= 0 ? 0 : 1;
+    if (aZero !== bZero) return aZero - bZero;
+    return a.name.localeCompare(b.name, 'th');
+  });
+
+  let totalSuggestedQty = 0;
+  let totalEstBudget = 0;
+  const supplierMap = {};
+
+  lowItems.forEach(item => {
+    const qty = Number(item.qty) || 0;
+    const min = Number(item.minQty) || 0;
+    // แนะนำสั่งซื้อ: ถ้าไม่มี minQty ให้สั่งตาม packSize หรืออย่างน้อย 1
+    const defaultPack = Number(item.packSize) || ((item.unit || '').includes('ลัง') ? 24 : 1);
+    const diff = Math.max(1, (min * 2) - qty, defaultPack);
+    const cost = diff * (Number(item.unitCost) || 0);
+    totalSuggestedQty += diff;
+    totalEstBudget += cost;
+
+    // Group by supplier (clean brand/store name if URL)
+    const rawSup = (item.supplier || '').trim();
+    const supParsed = this.parseSupplier(rawSup);
+    const supKey = supParsed.name || (rawSup || 'ไม่ระบุร้านค้า');
+    if (!supplierMap[supKey]) {
+      supplierMap[supKey] = { count: 0, items: [], budget: 0, url: supParsed.url, isUrl: supParsed.isUrl };
     }
-    if (!this.currentLowStockCategoryFilter) {
-      this.currentLowStockCategoryFilter = 'ALL';
+    supplierMap[supKey].count += 1;
+    supplierMap[supKey].items.push(item.name);
+    supplierMap[supKey].budget += cost;
+    if (!supplierMap[supKey].url && supParsed.url) {
+      supplierMap[supKey].url = supParsed.url;
     }
+  });
 
-    // รวมรายการที่วิกฤต:
-    // 1. สต๊อกเหลือ 0 หรือติดลบ (หมดสต๊อกเกลี้ยงร้าน ย้ายมาจากหน้าสต๊อกหลัก)
-    // 2. มี minQty > 0 และ qty <= minQty (ใกล้หมดต่ำกว่าเกณฑ์)
-    const lowItems = list.filter(item => {
-      const qty = Number(item.qty) || 0;
-      const min = Number(item.minQty) || 0;
-      const isOutOfStock = qty <= 0;
-      const isLow = (min > 0 && qty <= min) || isOutOfStock;
-      return isLow;
-    });
+  // Update KPI Metric Highlights
+  const countVal = document.getElementById('lowAlertCountVal');
+  const countSubEl = document.getElementById('lowAlertCountSubtext');
+  const qtyVal = document.getElementById('lowAlertSuggestedQty');
+  const budgetVal = document.getElementById('lowAlertEstBudget');
+  const badge = document.getElementById('lowAlertPendingBadge');
+  const supplierChipsContainer = document.getElementById('lowAlertSupplierBreakdownChips');
+  const filterIndicator = document.getElementById('lowStockFilterIndicator');
+  const btnResetFilter = document.getElementById('btnResetLowStockFilter');
 
-    // เรียงลำดับ: สินค้าที่เหลือ 0 (หมดเกลี้ยง) ขึ้นมาก่อนเป็นลำดับแรกสุด
-    lowItems.sort((a, b) => {
-      const aQty = Number(a.qty) || 0;
-      const bQty = Number(b.qty) || 0;
-      const aZero = aQty <= 0 ? 0 : 1;
-      const bZero = bQty <= 0 ? 0 : 1;
-      if (aZero !== bZero) return aZero - bZero;
-      return a.name.localeCompare(b.name, 'th');
-    });
+  const outOfStockCount = lowItems.filter(item => (Number(item.qty) || 0) <= 0).length;
+  const nearEmptyCount = lowItems.length - outOfStockCount;
 
-    let totalSuggestedQty = 0;
-    let totalEstBudget = 0;
-    const supplierMap = {};
+  if (countVal) countVal.textContent = `${lowItems.length} รายการ`;
+  if (countSubEl) countSubEl.textContent = `หมดสต๊อก ${outOfStockCount} | ใกล้หมด ${nearEmptyCount}`;
+  if (qtyVal) qtyVal.textContent = `${lowItems.length} รายการ (${totalSuggestedQty} หน่วย)`;
+  if (budgetVal) budgetVal.textContent = this.formatCurrency(totalEstBudget);
+  if (badge) {
+    badge.textContent = lowItems.length > 0 ? `พบ ${lowItems.length} รายการที่ต้องสั่งด่วน` : 'สต๊อกปลอดภัยทุกรายการ';
+    badge.className = lowItems.length > 0 ? 'pill-tag red-tag' : 'pill-tag green-tag';
+  }
 
-    lowItems.forEach(item => {
-      const qty = Number(item.qty) || 0;
-      const min = Number(item.minQty) || 0;
-      // แนะนำสั่งซื้อ: ถ้าไม่มี minQty ให้สั่งตาม packSize หรืออย่างน้อย 1
-      const defaultPack = Number(item.packSize) || ((item.unit || '').includes('ลัง') ? 24 : 1);
-      const diff = Math.max(1, (min * 2) - qty, defaultPack);
-      const cost = diff * (Number(item.unitCost) || 0);
-      totalSuggestedQty += diff;
-      totalEstBudget += cost;
-
-      // Group by supplier (clean brand/store name if URL)
-      const rawSup = (item.supplier || '').trim();
-      const supParsed = this.parseSupplier(rawSup);
-      const supKey = supParsed.name || (rawSup || 'ไม่ระบุร้านค้า');
-      if (!supplierMap[supKey]) {
-        supplierMap[supKey] = { count: 0, items: [], budget: 0, url: supParsed.url, isUrl: supParsed.isUrl };
-      }
-      supplierMap[supKey].count += 1;
-      supplierMap[supKey].items.push(item.name);
-      supplierMap[supKey].budget += cost;
-      if (!supplierMap[supKey].url && supParsed.url) {
-        supplierMap[supKey].url = supParsed.url;
-      }
-    });
-
-    // Update KPI Metric Highlights
-    const countVal = document.getElementById('lowAlertCountVal');
-    const countSubEl = document.getElementById('lowAlertCountSubtext');
-    const qtyVal = document.getElementById('lowAlertSuggestedQty');
-    const budgetVal = document.getElementById('lowAlertEstBudget');
-    const badge = document.getElementById('lowAlertPendingBadge');
-    const supplierChipsContainer = document.getElementById('lowAlertSupplierBreakdownChips');
-    const filterIndicator = document.getElementById('lowStockFilterIndicator');
-    const btnResetFilter = document.getElementById('btnResetLowStockFilter');
-
-    const outOfStockCount = lowItems.filter(item => (Number(item.qty) || 0) <= 0).length;
-    const nearEmptyCount = lowItems.length - outOfStockCount;
-
-    if (countVal) countVal.textContent = `${lowItems.length} รายการ`;
-    if (countSubEl) countSubEl.textContent = `หมดสต๊อก ${outOfStockCount} | ใกล้หมด ${nearEmptyCount}`;
-    if (qtyVal) qtyVal.textContent = `${lowItems.length} รายการ (${totalSuggestedQty} หน่วย)`;
-    if (budgetVal) budgetVal.textContent = this.formatCurrency(totalEstBudget);
-    if (badge) {
-      badge.textContent = lowItems.length > 0 ? `พบ ${lowItems.length} รายการที่ต้องสั่งด่วน` : 'สต๊อกปลอดภัยทุกรายการ';
-      badge.className = lowItems.length > 0 ? 'pill-tag red-tag' : 'pill-tag green-tag';
-    }
-
-    // Render supplier breakdown chips in Card (clickable to filter)
-    if (supplierChipsContainer) {
-      const supKeys = Object.keys(supplierMap);
-      if (supKeys.length === 0) {
-        supplierChipsContainer.innerHTML = `<span class="text-xs" style="color:#b45309;">ไม่มีรายการต้องซื้อ</span>`;
-      } else {
-        const isAllActive = this.currentLowStockSupplierFilter === 'ALL';
-        const allBtn = `
+  // Render supplier breakdown chips in Card (clickable to filter)
+  if (supplierChipsContainer) {
+    const supKeys = Object.keys(supplierMap);
+    if (supKeys.length === 0) {
+      supplierChipsContainer.innerHTML = `<span class="text-xs" style="color:#b45309;">ไม่มีรายการต้องซื้อ</span>`;
+    } else {
+      const isAllActive = this.currentLowStockSupplierFilter === 'ALL';
+      const allBtn = `
           <span onclick="app.filterLowStockBySupplier('ALL')"
             style="cursor:pointer; background:${isAllActive ? '#b45309' : '#fef3c7'}; color:${isAllActive ? '#ffffff' : '#92400e'}; padding:0.2rem 0.6rem; border-radius:var(--radius-full); font-size:0.75rem; font-weight:700; border:1px solid ${isAllActive ? '#92400e' : '#fde68a'}; display:inline-flex; align-items:center; gap:0.25rem; transition:all 0.15s;" title="แสดงทั้งหมดทุกร้าน">
             🛒 ทั้งหมด (${lowItems.length})
           </span>
         `;
 
-        const chipsHtml = supKeys.map(k => {
-          const info = supplierMap[k];
-          const isSelected = this.currentLowStockSupplierFilter === k;
-          const isKnownStore = k.toLowerCase().includes('makro') || k.toLowerCase().includes('shopee') || k.toLowerCase().includes('lazada') || k.toLowerCase().includes('lotus') || k.toLowerCase().includes('tiktok');
-          const chipBg = isSelected ? '#ea580c' : (isKnownStore ? '#fed7aa' : '#fef08a');
-          const chipColor = isSelected ? '#ffffff' : (isKnownStore ? '#9a3412' : '#854d0e');
-          const chipBorder = isSelected ? '#c2410c' : (isKnownStore ? '#fdba74' : '#fde047');
-          const escapedK = this.escapeHtml(k).replace(/'/g, "\\'");
+      const chipsHtml = supKeys.map(k => {
+        const info = supplierMap[k];
+        const isSelected = this.currentLowStockSupplierFilter === k;
+        const isKnownStore = k.toLowerCase().includes('makro') || k.toLowerCase().includes('shopee') || k.toLowerCase().includes('lazada') || k.toLowerCase().includes('lotus') || k.toLowerCase().includes('tiktok');
+        const chipBg = isSelected ? '#ea580c' : (isKnownStore ? '#fed7aa' : '#fef08a');
+        const chipColor = isSelected ? '#ffffff' : (isKnownStore ? '#9a3412' : '#854d0e');
+        const chipBorder = isSelected ? '#c2410c' : (isKnownStore ? '#fdba74' : '#fde047');
+        const escapedK = this.escapeHtml(k).replace(/'/g, "\\'");
 
-          return `
+        return `
             <span onclick="app.filterLowStockBySupplier('${escapedK}')"
               style="cursor:pointer; background:${chipBg}; color:${chipColor}; padding:0.2rem 0.6rem; border-radius:var(--radius-full); font-size:0.75rem; font-weight:700; border:1.5px solid ${chipBorder}; display:inline-flex; align-items:center; gap:0.25rem; box-shadow:0 1px 2px rgba(0,0,0,0.06); transition:all 0.15s; ${isSelected ? 'transform:scale(1.04);' : ''}"
               title="คลิกเพื่อกรองเฉพาะสินค้าที่ซื้อจาก ${this.escapeHtml(k)} (งบ: ฿${info.budget.toLocaleString()})">
@@ -12060,88 +12178,88 @@ class WaterFlowApp {
               ${isSelected ? ' ✓' : ''}
             </span>
           `;
-        }).join('');
+      }).join('');
 
-        supplierChipsContainer.innerHTML = allBtn + chipsHtml;
-      }
+      supplierChipsContainer.innerHTML = allBtn + chipsHtml;
     }
+  }
 
-    // Apply Supplier, Category & Search Filters to lowItems
-    const searchInput = document.getElementById('lowStockSearchInput');
-    const searchClearBtn = document.getElementById('lowStockSearchClearBtn');
-    const searchQuery = (searchInput?.value || '').trim().toLowerCase();
-    if (searchClearBtn) {
-      searchClearBtn.style.display = searchQuery ? 'block' : 'none';
+  // Apply Supplier, Category & Search Filters to lowItems
+  const searchInput = document.getElementById('lowStockSearchInput');
+  const searchClearBtn = document.getElementById('lowStockSearchClearBtn');
+  const searchQuery = (searchInput?.value || '').trim().toLowerCase();
+  if (searchClearBtn) {
+    searchClearBtn.style.display = searchQuery ? 'block' : 'none';
+  }
+
+  let displayedItems = [...lowItems];
+  if (this.currentLowStockCategoryFilter && this.currentLowStockCategoryFilter !== 'ALL') {
+    displayedItems = displayedItems.filter(item => item.category === this.currentLowStockCategoryFilter);
+  }
+
+  if (searchQuery) {
+    const catLabels = {
+      INGREDIENT: 'วัตถุดิบชงน้ำ',
+      PACKAGING: 'บรรจุภัณฑ์ & แก้ว',
+      FRIDGE_DRINK: 'น้ำขายในตู้',
+      STOCK: 'ยกลัง/สำเร็จรูป',
+      OTHER: 'ค่าใช้จ่ายอื่นๆ',
+      PACK_SELL: 'ของแพ็คขาย'
+    };
+    displayedItems = displayedItems.filter(item => {
+      const name = String(item.name || '').toLowerCase();
+      const sup = String(item.supplier || '').toLowerCase();
+      const parsedSup = String(this.parseSupplier(item.supplier || '').name || '').toLowerCase();
+      const note = String(item.note || '').toLowerCase();
+      const unit = String(item.unit || '').toLowerCase();
+      const catLabel = String(catLabels[item.category] || item.category || '').toLowerCase();
+      return name.includes(searchQuery) ||
+        sup.includes(searchQuery) ||
+        parsedSup.includes(searchQuery) ||
+        note.includes(searchQuery) ||
+        unit.includes(searchQuery) ||
+        catLabel.includes(searchQuery);
+    });
+  }
+
+  if (this.currentLowStockSupplierFilter && this.currentLowStockSupplierFilter !== 'ALL') {
+    displayedItems = displayedItems.filter(item => {
+      const itemSup = (item.supplier || '').trim();
+      const parsed = this.parseSupplier(itemSup);
+      const nameToMatch = (parsed.name || itemSup || 'ไม่ระบุร้านค้า').toLowerCase();
+      const filterTarget = this.currentLowStockSupplierFilter.toLowerCase();
+      return nameToMatch === filterTarget ||
+        nameToMatch.includes(filterTarget) ||
+        filterTarget.includes(nameToMatch) ||
+        itemSup.toLowerCase().includes(filterTarget);
+    });
+
+    if (filterIndicator) {
+      filterIndicator.style.display = 'inline-flex';
+      filterIndicator.innerHTML = `<span class="pill-tag orange-tag" style="font-weight:700; font-size:0.75rem; padding:0.2rem 0.55rem; background:#ffedd5; color:#c2410c; border:1.5px solid #fed7aa;">กรองเฉพาะ: 🛒 ${this.escapeHtml(this.currentLowStockSupplierFilter)} (${displayedItems.length} รายการ)</span>`;
     }
+    if (btnResetFilter) btnResetFilter.style.display = 'inline-flex';
+  } else {
+    if (filterIndicator) filterIndicator.style.display = 'none';
+    if (btnResetFilter) btnResetFilter.style.display = 'none';
+  }
 
-    let displayedItems = [...lowItems];
-    if (this.currentLowStockCategoryFilter && this.currentLowStockCategoryFilter !== 'ALL') {
-      displayedItems = displayedItems.filter(item => item.category === this.currentLowStockCategoryFilter);
-    }
+  // Apply Sort Order (newest / oldest / critical)
+  const sortOrder = document.getElementById('lowStockSortOrder')?.value || 'newest';
+  if (sortOrder === 'newest') {
+    displayedItems.sort((a, b) => String(b.id || '').localeCompare(String(a.id || '')));
+  } else if (sortOrder === 'oldest') {
+    displayedItems.sort((a, b) => String(a.id || '').localeCompare(String(b.id || '')));
+  } // 'critical' keeps default lowItems sort (qty <= 0 first, then Thai name)
 
-    if (searchQuery) {
-      const catLabels = {
-        INGREDIENT: 'วัตถุดิบชงน้ำ',
-        PACKAGING: 'บรรจุภัณฑ์ & แก้ว',
-        FRIDGE_DRINK: 'น้ำขายในตู้',
-        STOCK: 'ยกลัง/สำเร็จรูป',
-        OTHER: 'ค่าใช้จ่ายอื่นๆ',
-        PACK_SELL: 'ของแพ็คขาย'
-      };
-      displayedItems = displayedItems.filter(item => {
-        const name = String(item.name || '').toLowerCase();
-        const sup = String(item.supplier || '').toLowerCase();
-        const parsedSup = String(this.parseSupplier(item.supplier || '').name || '').toLowerCase();
-        const note = String(item.note || '').toLowerCase();
-        const unit = String(item.unit || '').toLowerCase();
-        const catLabel = String(catLabels[item.category] || item.category || '').toLowerCase();
-        return name.includes(searchQuery) ||
-          sup.includes(searchQuery) ||
-          parsedSup.includes(searchQuery) ||
-          note.includes(searchQuery) ||
-          unit.includes(searchQuery) ||
-          catLabel.includes(searchQuery);
-      });
-    }
+  // Bind Hero Actions
+  const btnCopy = document.getElementById('btnExportShoppingList');
+  if (btnCopy) {
+    btnCopy.onclick = () => this.copyShoppingListToClipboard(displayedItems, supplierMap);
+  }
 
-    if (this.currentLowStockSupplierFilter && this.currentLowStockSupplierFilter !== 'ALL') {
-      displayedItems = displayedItems.filter(item => {
-        const itemSup = (item.supplier || '').trim();
-        const parsed = this.parseSupplier(itemSup);
-        const nameToMatch = (parsed.name || itemSup || 'ไม่ระบุร้านค้า').toLowerCase();
-        const filterTarget = this.currentLowStockSupplierFilter.toLowerCase();
-        return nameToMatch === filterTarget ||
-          nameToMatch.includes(filterTarget) ||
-          filterTarget.includes(nameToMatch) ||
-          itemSup.toLowerCase().includes(filterTarget);
-      });
-
-      if (filterIndicator) {
-        filterIndicator.style.display = 'inline-flex';
-        filterIndicator.innerHTML = `<span class="pill-tag orange-tag" style="font-weight:700; font-size:0.75rem; padding:0.2rem 0.55rem; background:#ffedd5; color:#c2410c; border:1.5px solid #fed7aa;">กรองเฉพาะ: 🛒 ${this.escapeHtml(this.currentLowStockSupplierFilter)} (${displayedItems.length} รายการ)</span>`;
-      }
-      if (btnResetFilter) btnResetFilter.style.display = 'inline-flex';
-    } else {
-      if (filterIndicator) filterIndicator.style.display = 'none';
-      if (btnResetFilter) btnResetFilter.style.display = 'none';
-    }
-
-    // Apply Sort Order (newest / oldest / critical)
-    const sortOrder = document.getElementById('lowStockSortOrder')?.value || 'newest';
-    if (sortOrder === 'newest') {
-      displayedItems.sort((a, b) => String(b.id || '').localeCompare(String(a.id || '')));
-    } else if (sortOrder === 'oldest') {
-      displayedItems.sort((a, b) => String(a.id || '').localeCompare(String(b.id || '')));
-    } // 'critical' keeps default lowItems sort (qty <= 0 first, then Thai name)
-
-    // Bind Hero Actions
-    const btnCopy = document.getElementById('btnExportShoppingList');
-    if (btnCopy) {
-      btnCopy.onclick = () => this.copyShoppingListToClipboard(displayedItems, supplierMap);
-    }
-
-    if (lowItems.length === 0) {
-      container.innerHTML = `
+  if (lowItems.length === 0) {
+    container.innerHTML = `
         <div style="grid-column: 1 / -1; text-align: center; padding: 3rem 1.5rem; background: #f0fdf4; border: 1.5px dashed #86efac; border-radius: var(--radius-md);">
           <div style="font-size: 2.5rem; margin-bottom: 0.5rem;">🎉</div>
           <h3 style="color: #15803d; font-weight: 800; font-size: 1.15rem;">สต๊อกสินค้าและวัตถุดิบทุกรายการยังปลอดภัยดี</h3>
@@ -12149,20 +12267,20 @@ class WaterFlowApp {
           <button class="btn-fastwork mt-3" onclick="app.switchTab('stock')">กลับไปดูสต๊อกร้านค้า & วัตถุดิบ</button>
         </div>
       `;
-      this.refreshLucide();
-      return;
-    }
+    this.refreshLucide();
+    return;
+  }
 
-    if (displayedItems.length === 0) {
-      const emptyTitle = searchQuery
-        ? `ไม่พบสินค้าเตือนสั่งซื้อที่ตรงกับ "${this.escapeHtml(searchInput.value.trim())}"`
-        : (this.currentLowStockSupplierFilter !== 'ALL'
-          ? `ไม่พบสินค้าเตือนสั่งซื้อที่ซื้อจาก "${this.escapeHtml(this.currentLowStockSupplierFilter)}"`
-          : 'ไม่พบสินค้าเตือนสั่งซื้อในหมวดหมู่นี้');
-      const emptySub = searchQuery
-        ? 'ลองเปลี่ยนคำค้นหา หรือล้างตัวกรองเพื่อดูรายการทั้งหมด'
-        : 'รายการสินค้าใกล้หมดอาจอยู่ในหมวดหมู่หรือแหล่งซื้ออื่น';
-      container.innerHTML = `
+  if (displayedItems.length === 0) {
+    const emptyTitle = searchQuery
+      ? `ไม่พบสินค้าเตือนสั่งซื้อที่ตรงกับ "${this.escapeHtml(searchInput.value.trim())}"`
+      : (this.currentLowStockSupplierFilter !== 'ALL'
+        ? `ไม่พบสินค้าเตือนสั่งซื้อที่ซื้อจาก "${this.escapeHtml(this.currentLowStockSupplierFilter)}"`
+        : 'ไม่พบสินค้าเตือนสั่งซื้อในหมวดหมู่นี้');
+    const emptySub = searchQuery
+      ? 'ลองเปลี่ยนคำค้นหา หรือล้างตัวกรองเพื่อดูรายการทั้งหมด'
+      : 'รายการสินค้าใกล้หมดอาจอยู่ในหมวดหมู่หรือแหล่งซื้ออื่น';
+    container.innerHTML = `
         <div style="grid-column: 1 / -1; text-align: center; padding: 3rem 1.5rem; background: #fffbeb; border: 1.5px dashed #fcd34d; border-radius: var(--radius-md);">
           <div style="font-size: 2.5rem; margin-bottom: 0.5rem;">🔍</div>
           <h3 style="color: #92400e; font-weight: 800; font-size: 1.15rem;">${emptyTitle}</h3>
@@ -12170,38 +12288,38 @@ class WaterFlowApp {
           <button class="btn-fastwork mt-3" onclick="app.resetLowStockFilters()">ดูสินค้าใกล้หมดทั้งหมด (${lowItems.length} รายการ)</button>
         </div>
       `;
-      this.refreshLucide();
-      return;
-    }
+    this.refreshLucide();
+    return;
+  }
 
-    container.innerHTML = displayedItems.map(item => {
-      const currentQty = Number(item.qty) || 0;
-      const minQty = Number(item.minQty) || 0;
-      const unit = item.unit || 'หน่วย';
-      const unitCost = Number(item.unitCost) || 0;
-      const isOutOfStock = currentQty <= 0;
+  container.innerHTML = displayedItems.map(item => {
+    const currentQty = Number(item.qty) || 0;
+    const minQty = Number(item.minQty) || 0;
+    const unit = item.unit || 'หน่วย';
+    const unitCost = Number(item.unitCost) || 0;
+    const isOutOfStock = currentQty <= 0;
 
-      // คำนวณ % คงเหลือเทียบกับ minQty (0-100)
-      const ratioPct = isOutOfStock ? 0 : Math.min(100, Math.round((currentQty / Math.max(1, minQty)) * 100));
-      // จำนวนแนะนำสั่งซื้อ
-      const defaultPack = Number(item.packSize) || (unit.includes('ลัง') ? 24 : 1);
-      const suggestedBuy = Math.max(1, (minQty * 2) - currentQty, defaultPack);
-      const estCost = suggestedBuy * unitCost;
+    // คำนวณ % คงเหลือเทียบกับ minQty (0-100)
+    const ratioPct = isOutOfStock ? 0 : Math.min(100, Math.round((currentQty / Math.max(1, minQty)) * 100));
+    // จำนวนแนะนำสั่งซื้อ
+    const defaultPack = Number(item.packSize) || (unit.includes('ลัง') ? 24 : 1);
+    const suggestedBuy = Math.max(1, (minQty * 2) - currentQty, defaultPack);
+    const estCost = suggestedBuy * unitCost;
 
-      const catLabel = item.category === 'INGREDIENT' ? 'วัตถุดิบชงน้ำ'
-        : item.category === 'PACKAGING' ? 'บรรจุภัณฑ์'
-          : item.category === 'FRIDGE_DRINK' ? 'น้ำขายในตู้'
-            : item.category === 'STOCK' ? 'สำเร็จรูป/ลัง' : 'อื่นๆ';
+    const catLabel = item.category === 'INGREDIENT' ? 'วัตถุดิบชงน้ำ'
+      : item.category === 'PACKAGING' ? 'บรรจุภัณฑ์'
+        : item.category === 'FRIDGE_DRINK' ? 'น้ำขายในตู้'
+          : item.category === 'STOCK' ? 'สำเร็จรูป/ลัง' : 'อื่นๆ';
 
-      const supParsed = this.parseSupplier(item.supplier);
+    const supParsed = this.parseSupplier(item.supplier);
 
-      let supplierBadgeHtml = `<span class="pill-tag" style="font-size:0.7rem; background:#f1f5f9; color:#64748b;">🛒 ยังไม่ระบุร้านซื้อ</span>`;
-      let supplierActionBtn = '';
-      let supplierInfoInBox = '';
+    let supplierBadgeHtml = `<span class="pill-tag" style="font-size:0.7rem; background:#f1f5f9; color:#64748b;">🛒 ยังไม่ระบุร้านซื้อ</span>`;
+    let supplierActionBtn = '';
+    let supplierInfoInBox = '';
 
-      if (supParsed.name) {
-        if (supParsed.isUrl) {
-          supplierBadgeHtml = `
+    if (supParsed.name) {
+      if (supParsed.isUrl) {
+        supplierBadgeHtml = `
             <a href="${this.escapeHtml(supParsed.url)}" target="_blank" rel="noopener noreferrer"
               class="pill-tag orange-tag"
               style="font-size:0.7rem; font-weight:700; background:#ffedd5; color:#c2410c; border:1px solid #fed7aa; text-decoration:none; display:inline-flex; align-items:center; gap:0.25rem;"
@@ -12210,7 +12328,7 @@ class WaterFlowApp {
               <i data-lucide="external-link" style="width:11px;height:11px;"></i>
             </a>
           `;
-          supplierActionBtn = `
+        supplierActionBtn = `
             <a href="${this.escapeHtml(supParsed.url)}" target="_blank" rel="noopener noreferrer"
               class="btn-outline-fastwork btn-sm"
               style="text-decoration:none; display:inline-flex; align-items:center; gap:0.3rem; color:#ea580c; border-color:#fdba74; background:#fff7ed; padding:0.5rem 0.75rem; font-size:0.8rem; font-weight:700;"
@@ -12219,7 +12337,7 @@ class WaterFlowApp {
               <span>สั่งซื้อที่ ${this.escapeHtml(supParsed.name)}</span>
             </a>
           `;
-          supplierInfoInBox = `
+        supplierInfoInBox = `
             <div style="color:#b45309; font-weight:600; display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap;">
               <span>🏪 ลิ้งก์สั่งซื้อ:</span>
               <a href="${this.escapeHtml(supParsed.url)}" target="_blank" rel="noopener noreferrer" style="color:#ea580c; text-decoration:underline; font-weight:700; word-break:break-all;">
@@ -12227,13 +12345,13 @@ class WaterFlowApp {
               </a>
             </div>
           `;
-        } else {
-          supplierBadgeHtml = `<span class="pill-tag orange-tag" style="font-size:0.7rem; font-weight:700; background:#ffedd5; color:#c2410c; border:1px solid #fed7aa;">🛒 ซื้อจาก: ${this.escapeHtml(supParsed.name)}</span>`;
-          supplierInfoInBox = `<div style="color:#b45309; font-weight:600;">🏪 แหล่งซื้อ: <u>${this.escapeHtml(supParsed.name)}</u></div>`;
-        }
+      } else {
+        supplierBadgeHtml = `<span class="pill-tag orange-tag" style="font-size:0.7rem; font-weight:700; background:#ffedd5; color:#c2410c; border:1px solid #fed7aa;">🛒 ซื้อจาก: ${this.escapeHtml(supParsed.name)}</span>`;
+        supplierInfoInBox = `<div style="color:#b45309; font-weight:600;">🏪 แหล่งซื้อ: <u>${this.escapeHtml(supParsed.name)}</u></div>`;
       }
+    }
 
-      return `
+    return `
         <div class="low-stock-card">
           <div>
             <div class="low-stock-card-header">
@@ -12255,9 +12373,9 @@ class WaterFlowApp {
             <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.8rem; margin-top:0.4rem;">
               <span class="text-muted">ระดับสต๊อกปัจจุบัน:</span>
               ${isOutOfStock
-          ? `<span class="font-bold" style="color:#dc2626; background:#fee2e2; padding:0.12rem 0.5rem; border-radius:4px; font-size:0.85rem;">🚨 หมดสต๊อก (0 ${this.escapeHtml(unit)})</span>`
-          : `<span class="font-bold text-danger">${currentQty} / ${minQty} ${this.escapeHtml(unit)}</span>`
-        }
+        ? `<span class="font-bold" style="color:#dc2626; background:#fee2e2; padding:0.12rem 0.5rem; border-radius:4px; font-size:0.85rem;">🚨 หมดสต๊อก (0 ${this.escapeHtml(unit)})</span>`
+        : `<span class="font-bold text-danger">${currentQty} / ${minQty} ${this.escapeHtml(unit)}</span>`
+      }
             </div>
             <div class="low-stock-meter">
               <div class="low-stock-meter-fill" style="width: ${isOutOfStock ? 0 : Math.max(8, ratioPct)}%; ${isOutOfStock ? 'background:#ef4444;' : ''}"></div>
@@ -12297,176 +12415,247 @@ class WaterFlowApp {
           </div>
         </div>
       `;
-    }).join('');
+  }).join('');
 
-    this.refreshLucide();
+  this.refreshLucide();
+}
+
+// Quick Restock right from the emergency card
+quickRestockItem(itemId, addQty) {
+  this.openQuickRestockModal(itemId, addQty);
+}
+
+// Copy structured list for LINE / Chat to suppliers
+copyShoppingListToClipboard(lowItems, supplierMap = null) {
+  if (!lowItems || lowItems.length === 0) {
+    this.showToast('ไม่มีรายการสินค้าที่ต้องสั่งซื้อในขณะนี้', 'info');
+    return;
   }
 
-  // Quick Restock right from the emergency card
-  quickRestockItem(itemId, addQty) {
-    this.openQuickRestockModal(itemId, addQty);
-  }
+  const shopTitle = (this.data.shopSettings && this.data.shopSettings.name) ? this.data.shopSettings.name : 'ร้านน้ำยายแต๊ป';
+  let text = `📋 [ใบสั่งซื้อของด่วน - ${shopTitle}]\nประจำวันที่ ${this.formatThaiDate(this.formatDate(new Date()))}\n=========================\n`;
+  let totalEst = 0;
 
-  // Copy structured list for LINE / Chat to suppliers
-  copyShoppingListToClipboard(lowItems, supplierMap = null) {
-    if (!lowItems || lowItems.length === 0) {
-      this.showToast('ไม่มีรายการสินค้าที่ต้องสั่งซื้อในขณะนี้', 'info');
-      return;
+  // Group items by supplier
+  const grouped = {};
+  lowItems.forEach(item => {
+    const parsed = this.parseSupplier(item.supplier);
+    const supTitle = parsed.name || 'ร้านค้าทั่วไป / อื่นๆ';
+    if (!grouped[supTitle]) grouped[supTitle] = { items: [], url: parsed.url };
+    grouped[supTitle].items.push({ item, parsed });
+    if (!grouped[supTitle].url && parsed.url) {
+      grouped[supTitle].url = parsed.url;
     }
+  });
 
-    const shopTitle = (this.data.shopSettings && this.data.shopSettings.name) ? this.data.shopSettings.name : 'ร้านน้ำยายแต๊ป';
-    let text = `📋 [ใบสั่งซื้อของด่วน - ${shopTitle}]\nประจำวันที่ ${this.formatThaiDate(this.formatDate(new Date()))}\n=========================\n`;
-    let totalEst = 0;
-
-    // Group items by supplier
-    const grouped = {};
-    lowItems.forEach(item => {
-      const parsed = this.parseSupplier(item.supplier);
-      const supTitle = parsed.name || 'ร้านค้าทั่วไป / อื่นๆ';
-      if (!grouped[supTitle]) grouped[supTitle] = { items: [], url: parsed.url };
-      grouped[supTitle].items.push({ item, parsed });
-      if (!grouped[supTitle].url && parsed.url) {
-        grouped[supTitle].url = parsed.url;
-      }
+  Object.keys(grouped).forEach(sup => {
+    const g = grouped[sup];
+    text += `\n🛒 แหล่งซื้อ: ${sup}${g.url ? `\n🔗 ลิ้งก์ร้าน: ${g.url}` : ''}\n-------------------------\n`;
+    g.items.forEach(({ item, parsed }) => {
+      const minQty = Number(item.minQty) || 0;
+      const currentQty = Number(item.qty) || 0;
+      const defaultPack = Number(item.packSize) || ((item.unit || '').includes('ลัง') ? 24 : 1);
+      const suggestedBuy = Math.max(1, (minQty * 2) - currentQty, defaultPack);
+      const est = suggestedBuy * (Number(item.unitCost) || 0);
+      totalEst += est;
+      const linkNote = parsed.isUrl ? ` [ลิ้งก์: ${parsed.url}]` : '';
+      const statusNote = currentQty <= 0 ? '🚨 หมดสต๊อก 0' : `เหลือในร้าน: ${currentQty}`;
+      text += `  • ${item.name} สั่งเพิ่ม: ${suggestedBuy} ${item.unit || ''} (${statusNote})${linkNote}\n`;
     });
+  });
 
-    Object.keys(grouped).forEach(sup => {
-      const g = grouped[sup];
-      text += `\n🛒 แหล่งซื้อ: ${sup}${g.url ? `\n🔗 ลิ้งก์ร้าน: ${g.url}` : ''}\n-------------------------\n`;
-      g.items.forEach(({ item, parsed }) => {
-        const minQty = Number(item.minQty) || 0;
-        const currentQty = Number(item.qty) || 0;
-        const defaultPack = Number(item.packSize) || ((item.unit || '').includes('ลัง') ? 24 : 1);
-        const suggestedBuy = Math.max(1, (minQty * 2) - currentQty, defaultPack);
-        const est = suggestedBuy * (Number(item.unitCost) || 0);
-        totalEst += est;
-        const linkNote = parsed.isUrl ? ` [ลิ้งก์: ${parsed.url}]` : '';
-        const statusNote = currentQty <= 0 ? '🚨 หมดสต๊อก 0' : `เหลือในร้าน: ${currentQty}`;
-        text += `  • ${item.name} สั่งเพิ่ม: ${suggestedBuy} ${item.unit || ''} (${statusNote})${linkNote}\n`;
-      });
-    });
+  text += `\n=========================\n💰 ประมาณการงบรวมทั้งหมด: ฿${totalEst.toLocaleString()}\n(ส่งจากระบบสต๊อกอัตโนมัติ)`;
 
-    text += `\n=========================\n💰 ประมาณการงบรวมทั้งหมด: ฿${totalEst.toLocaleString()}\n(ส่งจากระบบสต๊อกอัตโนมัติ)`;
+  navigator.clipboard.writeText(text).then(() => {
+    this.showToast('คัดลอกรายการสั่งซื้อพร้อมลิ้งก์ (สำหรับส่ง LINE) เรียบร้อย! 📋', 'success');
+  }).catch(() => {
+    prompt('คัดลอกรายการสั่งซื้อ:', text);
+  });
+}
 
-    navigator.clipboard.writeText(text).then(() => {
-      this.showToast('คัดลอกรายการสั่งซื้อพร้อมลิ้งก์ (สำหรับส่ง LINE) เรียบร้อย! 📋', 'success');
-    }).catch(() => {
-      prompt('คัดลอกรายการสั่งซื้อ:', text);
+
+// =========================================================================
+// 📦 PACK SELL - แพ็คขาย
+// =========================================================================
+
+initPackSell() {
+  if (!Array.isArray(this.selectedPackSellMats)) this.selectedPackSellMats = [];
+  if (!Array.isArray(this.selectedPackSellPkgs)) this.selectedPackSellPkgs = [];
+  if (!this.packSellPriceMode) this.packSellPriceMode = 'unit';
+
+  const qtyInput = document.getElementById('packSellQty');
+  const priceInput = document.getElementById('packSellPrice');
+  const bundlePiecesInput = document.getElementById('packSellBundlePieces');
+  const bundlePriceInput = document.getElementById('packSellBundlePrice');
+  const productNameInput = document.getElementById('packSellProductNameInput');
+  const saveDateInput = document.getElementById('packSellSaveDate');
+  const btnSave = document.getElementById('btnSavePackSellToStock');
+
+  if (saveDateInput && !saveDateInput.value) {
+    saveDateInput.value = this.formatDate(new Date());
+  }
+  if (productNameInput && !productNameInput._psBound) {
+    productNameInput._psBound = true;
+    productNameInput.addEventListener('input', () => {
+      productNameInput.dataset.userEdited = productNameInput.value.trim() ? '1' : '';
     });
   }
+  if (qtyInput && !qtyInput._psBound) {
+    qtyInput._psBound = true;
+    qtyInput.addEventListener('input', () => this.calculatePackSell());
+  }
+  if (priceInput && !priceInput._psBound) {
+    priceInput._psBound = true;
+    priceInput.addEventListener('input', () => this.calculatePackSell());
+  }
+  if (bundlePiecesInput && !bundlePiecesInput._psBound) {
+    bundlePiecesInput._psBound = true;
+    bundlePiecesInput.addEventListener('input', () => this.syncPackSellBundlePrice());
+  }
+  if (bundlePriceInput && !bundlePriceInput._psBound) {
+    bundlePriceInput._psBound = true;
+    bundlePriceInput.addEventListener('input', () => this.syncPackSellBundlePrice());
+  }
+  if (btnSave && !btnSave._psBound) {
+    btnSave._psBound = true;
+    btnSave.addEventListener('click', () => this.savePackSellToStock());
+  }
+  this.renderPackSellHistory();
+}
 
+setPackSellPriceMode(mode) {
+  this.packSellPriceMode = mode === 'bundle' ? 'bundle' : 'unit';
+  const isBundle = this.packSellPriceMode === 'bundle';
+  document.getElementById('btnPsSellModeUnit')?.classList.toggle('active', !isBundle);
+  document.getElementById('btnPsSellModeBundle')?.classList.toggle('active', isBundle);
 
-  // =========================================================================
-  // 📦 PACK SELL - แพ็คขาย
-  // =========================================================================
+  const singleWrap = document.getElementById('packSellSinglePriceWrap');
+  const bundleWrap = document.getElementById('packSellBundleWrap');
+  if (singleWrap) singleWrap.style.display = isBundle ? 'none' : '';
+  if (bundleWrap) bundleWrap.style.display = isBundle ? 'block' : 'none';
 
-  initPackSell() {
-    if (!Array.isArray(this.selectedPackSellMats)) this.selectedPackSellMats = [];
-    if (!Array.isArray(this.selectedPackSellPkgs)) this.selectedPackSellPkgs = [];
+  if (isBundle) {
+    this.syncPackSellBundlePrice();
+  } else {
+    this.calculatePackSell();
+  }
+}
 
-    const qtyInput = document.getElementById('packSellQty');
-    const priceInput = document.getElementById('packSellPrice');
-    const saveDateInput = document.getElementById('packSellSaveDate');
-    const btnSave = document.getElementById('btnSavePackSellToStock');
+applyPackSellBundlePreset(pieces, bundlePrice) {
+  const piecesEl = document.getElementById('packSellBundlePieces');
+  const priceEl = document.getElementById('packSellBundlePrice');
+  if (piecesEl) piecesEl.value = pieces;
+  if (priceEl) priceEl.value = bundlePrice;
+  this.syncPackSellBundlePrice();
+}
 
-    if (saveDateInput && !saveDateInput.value) {
-      saveDateInput.value = this.formatDate(new Date());
-    }
-    if (qtyInput) qtyInput.addEventListener('input', () => this.calculatePackSell());
-    if (priceInput) priceInput.addEventListener('input', () => this.calculatePackSell());
-    if (btnSave) btnSave.addEventListener('click', () => this.savePackSellToStock());
-    this.renderPackSellHistory();
+syncPackSellBundlePrice() {
+  const pieces = Math.max(1, parseInt(document.getElementById('packSellBundlePieces')?.value) || 1);
+  const bundlePrice = parseFloat(document.getElementById('packSellBundlePrice')?.value) || 0;
+  const unitPrice = bundlePrice / pieces;
+
+  const singlePriceEl = document.getElementById('packSellPrice');
+  if (singlePriceEl) {
+    singlePriceEl.value = bundlePrice > 0 ? parseFloat(unitPrice.toFixed(4)) : '';
+  }
+  const hintEl = document.getElementById('packSellBundleAvgHint');
+  if (hintEl) {
+    hintEl.textContent = bundlePrice > 0
+      ? `ขาย ${pieces} ชิ้น ${bundlePrice} บาท (เฉลี่ย ฿${unitPrice.toFixed(2)} / ชิ้น)`
+      : 'กรอกราคาขายต่อชุดเพื่อคำนวณราคาเฉลี่ยต่อชิ้น';
+  }
+  this.calculatePackSell();
+}
+
+getPackSellAvailableExpenses(kind) {
+  const available = (this.data.expenses || [])
+    .filter(e => {
+      if (!e) return false;
+      if (kind === 'PACKAGING') return e.category === 'PACKAGING';
+      return e.category !== 'FRIDGE_DRINK' && e.category !== 'PACKAGING';
+    })
+    .filter(exp => this.isExpenseAvailableForSelection(exp));
+
+  const sorted = [...available].sort((a, b) => {
+    const dateCmp = String(b.date || '').localeCompare(String(a.date || ''));
+    if (dateCmp !== 0) return dateCmp;
+    return String(b.id || '').localeCompare(String(a.id || ''));
+  });
+
+  const seen = new Set();
+  const deduped = [];
+  sorted.forEach(exp => {
+    const key = `name_${this.normalizeProductName(exp.title)}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    deduped.push(exp);
+  });
+  return deduped;
+}
+
+populatePackSellDropdowns() {
+  // Refresh selected items display if needed
+  this.renderPackSellSelectedSummary('MATERIAL');
+  this.renderPackSellSelectedSummary('PACKAGING');
+}
+
+openPackSellPickerModal(kind) {
+  const modal = document.getElementById('packSellPickerModal');
+  if (!modal) return;
+  this._packSellPickerKind = kind;
+  const currentList = kind === 'PACKAGING' ? (this.selectedPackSellPkgs || []) : (this.selectedPackSellMats || []);
+  this._packSellPickerDraftIds = new Set(currentList.map(x => String(x.exp.id)));
+
+  const titleEl = document.getElementById('packSellPickerTitle');
+  const iconWrap = document.getElementById('packSellPickerIconWrap');
+  const searchEl = document.getElementById('packSellPickerSearch');
+  if (titleEl) {
+    titleEl.textContent = kind === 'PACKAGING' ? 'เลือกบรรจุภัณฑ์' : 'เลือกวัตถุดิบแพ็คขาย';
+  }
+  if (iconWrap) {
+    iconWrap.style.background = kind === 'PACKAGING' ? '#fef3c7' : '#eff6ff';
+    iconWrap.style.color = kind === 'PACKAGING' ? '#d97706' : 'var(--primary)';
+  }
+  if (searchEl) searchEl.value = '';
+
+  this.renderPackSellPickerList();
+  modal.classList.add('active');
+  this.refreshLucide();
+}
+
+renderPackSellPickerList() {
+  const listEl = document.getElementById('packSellPickerList');
+  const countEl = document.getElementById('packSellPickerSelectedCount');
+  if (!listEl) return;
+
+  const kind = this._packSellPickerKind || 'MATERIAL';
+  const q = (document.getElementById('packSellPickerSearch')?.value || '').trim().toLowerCase();
+  const items = this.getPackSellAvailableExpenses(kind).filter(exp => {
+    if (!q) return true;
+    return String(exp.title || '').toLowerCase().includes(q);
+  });
+
+  if (countEl) {
+    countEl.textContent = `เลือกแล้ว ${this._packSellPickerDraftIds?.size || 0} รายการ`;
   }
 
-  getPackSellAvailableExpenses(kind) {
-    const available = (this.data.expenses || [])
-      .filter(e => {
-        if (!e) return false;
-        if (kind === 'PACKAGING') return e.category === 'PACKAGING';
-        return e.category !== 'FRIDGE_DRINK' && e.category !== 'PACKAGING';
-      })
-      .filter(exp => this.isExpenseAvailableForSelection(exp));
-
-    const sorted = [...available].sort((a, b) => {
-      const dateCmp = String(b.date || '').localeCompare(String(a.date || ''));
-      if (dateCmp !== 0) return dateCmp;
-      return String(b.id || '').localeCompare(String(a.id || ''));
-    });
-
-    const seen = new Set();
-    const deduped = [];
-    sorted.forEach(exp => {
-      const key = `name_${this.normalizeProductName(exp.title)}`;
-      if (seen.has(key)) return;
-      seen.add(key);
-      deduped.push(exp);
-    });
-    return deduped;
+  if (items.length === 0) {
+    listEl.innerHTML = `<div style="text-align:center; padding:1.5rem; color:#94a3b8; font-size:0.85rem;">ไม่พบรายการที่พร้อมใช้งาน</div>`;
+    return;
   }
 
-  populatePackSellDropdowns() {
-    // Refresh selected items display if needed
-    this.renderPackSellSelectedSummary('MATERIAL');
-    this.renderPackSellSelectedSummary('PACKAGING');
-  }
+  listEl.innerHTML = items.map(exp => {
+    const isChecked = this._packSellPickerDraftIds.has(String(exp.id));
+    const pricing = this.getExpenseUnitPricing(exp);
+    const totalCost = Number(exp.amount) || 0;
+    const pSize = Number(exp.packSize) || 1;
+    const costPerPiece = pricing ? pricing.costPerPiece : (totalCost / pSize);
+    const pieceName = pricing ? pricing.pieceName : (exp.packUnit || 'ชิ้น');
+    const subText = kind === 'PACKAGING'
+      ? `ต้นทุนต่อ${pieceName}: ฿${costPerPiece.toFixed(2)}`
+      : `ยอดรวมบิล: ฿${totalCost.toFixed(2)} (฿${costPerPiece.toFixed(2)}/${pieceName})`;
 
-  openPackSellPickerModal(kind) {
-    const modal = document.getElementById('packSellPickerModal');
-    if (!modal) return;
-    this._packSellPickerKind = kind;
-    const currentList = kind === 'PACKAGING' ? (this.selectedPackSellPkgs || []) : (this.selectedPackSellMats || []);
-    this._packSellPickerDraftIds = new Set(currentList.map(x => String(x.exp.id)));
-
-    const titleEl = document.getElementById('packSellPickerTitle');
-    const iconWrap = document.getElementById('packSellPickerIconWrap');
-    const searchEl = document.getElementById('packSellPickerSearch');
-    if (titleEl) {
-      titleEl.textContent = kind === 'PACKAGING' ? 'เลือกบรรจุภัณฑ์' : 'เลือกวัตถุดิบแพ็คขาย';
-    }
-    if (iconWrap) {
-      iconWrap.style.background = kind === 'PACKAGING' ? '#fef3c7' : '#eff6ff';
-      iconWrap.style.color = kind === 'PACKAGING' ? '#d97706' : 'var(--primary)';
-    }
-    if (searchEl) searchEl.value = '';
-
-    this.renderPackSellPickerList();
-    modal.classList.add('active');
-    this.refreshLucide();
-  }
-
-  renderPackSellPickerList() {
-    const listEl = document.getElementById('packSellPickerList');
-    const countEl = document.getElementById('packSellPickerSelectedCount');
-    if (!listEl) return;
-
-    const kind = this._packSellPickerKind || 'MATERIAL';
-    const q = (document.getElementById('packSellPickerSearch')?.value || '').trim().toLowerCase();
-    const items = this.getPackSellAvailableExpenses(kind).filter(exp => {
-      if (!q) return true;
-      return String(exp.title || '').toLowerCase().includes(q);
-    });
-
-    if (countEl) {
-      countEl.textContent = `เลือกแล้ว ${this._packSellPickerDraftIds?.size || 0} รายการ`;
-    }
-
-    if (items.length === 0) {
-      listEl.innerHTML = `<div style="text-align:center; padding:1.5rem; color:#94a3b8; font-size:0.85rem;">ไม่พบรายการที่พร้อมใช้งาน</div>`;
-      return;
-    }
-
-    listEl.innerHTML = items.map(exp => {
-      const isChecked = this._packSellPickerDraftIds.has(String(exp.id));
-      const pricing = this.getExpenseUnitPricing(exp);
-      const totalCost = Number(exp.amount) || 0;
-      const pSize = Number(exp.packSize) || 1;
-      const costPerPiece = pricing ? pricing.costPerPiece : (totalCost / pSize);
-      const pieceName = pricing ? pricing.pieceName : (exp.packUnit || 'ชิ้น');
-      const subText = kind === 'PACKAGING'
-        ? `ต้นทุนต่อ${pieceName}: ฿${costPerPiece.toFixed(2)}`
-        : `ยอดรวมบิล: ฿${totalCost.toFixed(2)} (฿${costPerPiece.toFixed(2)}/${pieceName})`;
-
-      return `
+    return `
       <div onclick="app.togglePackSellPickerItem('${exp.id}')"
         style="display:flex; align-items:center; gap:0.7rem; padding:0.65rem 0.8rem; border-radius:10px; border:1.5px solid ${isChecked ? 'var(--primary)' : '#e2e8f0'}; background:${isChecked ? '#eff6ff' : '#ffffff'}; cursor:pointer; transition:all 0.15s;">
         <input type="checkbox" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); app.togglePackSellPickerItem('${exp.id}')" style="width:17px; height:17px; accent-color:var(--primary); cursor:pointer;">
@@ -12479,378 +12668,560 @@ class WaterFlowApp {
         </span>
       </div>
     `;
-    }).join('');
+  }).join('');
+}
+
+togglePackSellPickerItem(expId) {
+  if (!this._packSellPickerDraftIds) this._packSellPickerDraftIds = new Set();
+  const key = String(expId);
+  if (this._packSellPickerDraftIds.has(key)) {
+    this._packSellPickerDraftIds.delete(key);
+  } else {
+    this._packSellPickerDraftIds.add(key);
+  }
+  this.renderPackSellPickerList();
+}
+
+clearPackSellPickerDraft() {
+  this._packSellPickerDraftIds = new Set();
+  this.renderPackSellPickerList();
+}
+
+getPackSellDefaultMatUnit(exp, pricing) {
+  if (pricing && pricing.costPerBaseUnit > 0) {
+    const nu = String(pricing.netUnit || 'g').toLowerCase();
+    if (nu === 'ml' || nu === 'มล' || nu === 'l' || nu === 'ลิตร' || nu === 'liter') return 'ml';
+    return 'g';
+  }
+  return 'piece';
+}
+
+getPackSellMaterialCost(m) {
+  if (!m) return 0;
+  if (!m.useCustomQty) return Number(m.totalCost) || 0;
+  const qty = parseFloat(m.customQty) || 0;
+  if (qty <= 0) return 0;
+  const unit = m.customUnit || 'piece';
+  const pricing = m.pricing;
+  if (unit === 'g' || unit === 'ml') {
+    return pricing && pricing.costPerBaseUnit > 0 ? qty * pricing.costPerBaseUnit : qty * (Number(m.costPerPiece) || 0);
+  }
+  if (unit === 'kg' || unit === 'l') {
+    return pricing && pricing.costPerBaseUnit > 0 ? qty * 1000 * pricing.costPerBaseUnit : qty * (Number(m.costPerPiece) || 0);
+  }
+  return qty * (Number(m.costPerPiece) || 0);
+}
+
+confirmPackSellPickerModal() {
+  const kind = this._packSellPickerKind || 'MATERIAL';
+  const available = this.getPackSellAvailableExpenses(kind);
+  const picked = available.filter(exp => this._packSellPickerDraftIds.has(String(exp.id)));
+
+  if (kind === 'PACKAGING') {
+    this.selectedPackSellPkgs = picked.map(exp => {
+      const pricing = this.getExpenseUnitPricing(exp);
+      const totalCost = Number(exp.amount) || 0;
+      const pSize = Number(exp.packSize) || 1;
+      const costPerPiece = pricing ? pricing.costPerPiece : (totalCost / pSize);
+      const pieceName = pricing ? pricing.pieceName : (exp.packUnit || 'ชิ้น');
+      return { exp, pricing, costPerPiece, pieceName };
+    });
+  } else {
+    const prevById = new Map((this.selectedPackSellMats || []).map(m => [String(m.exp.id), m]));
+    this.selectedPackSellMats = picked.map(exp => {
+      const pricing = this.getExpenseUnitPricing(exp);
+      const totalCost = Number(exp.amount) || 0;
+      const pSize = Number(exp.packSize) || 1;
+      const pUnit = exp.packUnit || 'หน่วย';
+      const costPerPiece = pricing ? pricing.costPerPiece : (totalCost / pSize);
+      const pieceName = pricing ? pricing.pieceName : pUnit;
+      const prev = prevById.get(String(exp.id));
+      return {
+        exp,
+        pricing,
+        totalCost,
+        costPerPiece,
+        pieceName,
+        pSize,
+        pUnit,
+        useCustomQty: prev ? Boolean(prev.useCustomQty) : false,
+        customQty: prev ? (prev.customQty ?? '') : '',
+        customUnit: prev ? (prev.customUnit || this.getPackSellDefaultMatUnit(exp, pricing)) : this.getPackSellDefaultMatUnit(exp, pricing)
+      };
+    });
   }
 
-  togglePackSellPickerItem(expId) {
-    if (!this._packSellPickerDraftIds) this._packSellPickerDraftIds = new Set();
-    const key = String(expId);
-    if (this._packSellPickerDraftIds.has(key)) {
-      this._packSellPickerDraftIds.delete(key);
-    } else {
-      this._packSellPickerDraftIds.add(key);
+  this.renderPackSellSelectedSummary(kind);
+  document.getElementById('packSellPickerModal')?.classList.remove('active');
+  this.calculatePackSell();
+}
+
+removePackSellSelectedItem(kind, expId) {
+  if (kind === 'PACKAGING') {
+    this.selectedPackSellPkgs = (this.selectedPackSellPkgs || []).filter(p => String(p.exp.id) !== String(expId));
+  } else {
+    this.selectedPackSellMats = (this.selectedPackSellMats || []).filter(m => String(m.exp.id) !== String(expId));
+  }
+  this.renderPackSellSelectedSummary(kind);
+  this.calculatePackSell();
+}
+
+togglePackSellMatMode(expId, useCustom) {
+  const mat = (this.selectedPackSellMats || []).find(m => String(m.exp.id) === String(expId));
+  if (!mat) return;
+  mat.useCustomQty = Boolean(useCustom);
+  this.renderPackSellSelectedSummary('MATERIAL');
+  this.calculatePackSell();
+  if (mat.useCustomQty) {
+    setTimeout(() => document.getElementById(`psMatQtyInput_${expId}`)?.focus(), 10);
+  }
+}
+
+formatPackSellMatUsageText(mat) {
+  if (!mat) return '฿0.00';
+  const cost = this.getPackSellMaterialCost(mat);
+  if (!mat.useCustomQty) {
+    return `ตัดใช้ทั้งรายการ = ${cost.toFixed(2)} ฿`;
+  }
+  const qty = parseFloat(mat.customQty) || 0;
+  const unitMap = { ml: 'ml', l: 'ลิตร', g: 'กรัม', kg: 'กก.', piece: mat.pieceName || 'ชิ้น' };
+  const unitLbl = unitMap[mat.customUnit || 'piece'] || (mat.pieceName || 'ชิ้น');
+  return `ตัดใช้ ${qty} ${unitLbl} = ${cost.toFixed(2)} ฿`;
+}
+
+onPackSellMatQtyChange(expId, val) {
+  const mat = (this.selectedPackSellMats || []).find(m => String(m.exp.id) === String(expId));
+  if (!mat) return;
+  mat.customQty = val;
+  const costEl = document.getElementById(`psMatItemCost_${expId}`);
+  if (costEl) costEl.textContent = this.formatPackSellMatUsageText(mat);
+  const totalEl = document.getElementById('psMatTotalCostLabel');
+  if (totalEl) {
+    const totalSum = (this.selectedPackSellMats || []).reduce((s, m) => s + this.getPackSellMaterialCost(m), 0);
+    totalEl.textContent = `รวมต้นทุนวัตถุดิบทั้งหมด: ฿${totalSum.toFixed(2)}`;
+  }
+  this.calculatePackSell();
+}
+
+onPackSellMatUnitChange(expId, unit) {
+  const mat = (this.selectedPackSellMats || []).find(m => String(m.exp.id) === String(expId));
+  if (!mat) return;
+  mat.customUnit = unit;
+  const costEl = document.getElementById(`psMatItemCost_${expId}`);
+  if (costEl) costEl.textContent = this.formatPackSellMatUsageText(mat);
+  const totalEl = document.getElementById('psMatTotalCostLabel');
+  if (totalEl) {
+    const totalSum = (this.selectedPackSellMats || []).reduce((s, m) => s + this.getPackSellMaterialCost(m), 0);
+    totalEl.textContent = `รวมต้นทุนวัตถุดิบทั้งหมด: ฿${totalSum.toFixed(2)}`;
+  }
+  this.calculatePackSell();
+}
+
+renderPackSellSelectedSummary(kind) {
+  const isPkg = kind === 'PACKAGING';
+  const list = isPkg ? (this.selectedPackSellPkgs || []) : (this.selectedPackSellMats || []);
+  const infoBox = document.getElementById(isPkg ? 'packSellPackagingInfo' : 'packSellMaterialInfo');
+  const countBadge = document.getElementById(isPkg ? 'packSellPkgCountBadge' : 'packSellMatCountBadge');
+  if (countBadge) countBadge.textContent = `${list.length} รายการ`;
+  if (!infoBox) return;
+
+  if (list.length === 0) {
+    infoBox.style.display = 'none';
+    infoBox.innerHTML = '';
+    return;
+  }
+
+  const totalSum = isPkg
+    ? list.reduce((s, p) => s + p.costPerPiece, 0)
+    : list.reduce((s, m) => s + this.getPackSellMaterialCost(m), 0);
+
+  const bg = isPkg ? '#fefce8' : '#eff6ff';
+  const border = isPkg ? '#fde68a' : '#bfdbfe';
+  const accent = isPkg ? '#b45309' : '#1d4ed8';
+
+  infoBox.style.display = 'block';
+  infoBox.innerHTML = `
+    <div style="padding:0.65rem 0.75rem; background:${bg}; border-radius:10px; border:1px solid ${border}; display:flex; flex-direction:column; gap:0.45rem;">
+      ${list.map(item => {
+    if (isPkg) {
+      return `
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; background:#ffffff; padding:0.35rem 0.55rem; border-radius:7px; border:1px solid ${border}; font-size:0.82rem;">
+              <span style="font-weight:700; color:#1e293b; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${this.escapeHtml(item.exp.title)}</span>
+              <div style="display:flex; align-items:center; gap:0.45rem; flex-shrink:0;">
+                <span style="font-weight:700; color:${accent};">฿${item.costPerPiece.toFixed(2)}/${item.pieceName}</span>
+                <button type="button" onclick="app.removePackSellSelectedItem('${kind}', '${item.exp.id}')" title="นำออก" style="background:none; border:none; color:#ef4444; cursor:pointer; font-weight:800; font-size:0.9rem; line-height:1; padding:0 2px;">&times;</button>
+              </div>
+            </div>
+          `;
     }
-    this.renderPackSellPickerList();
-  }
 
-  clearPackSellPickerDraft() {
-    this._packSellPickerDraftIds = new Set();
-    this.renderPackSellPickerList();
-  }
+    const eid = String(item.exp.id);
+    const effCost = this.getPackSellMaterialCost(item);
+    const hasBaseWeight = item.pricing && item.pricing.costPerBaseUnit > 0;
+    const nu = String(item.pricing?.netUnit || 'g').toLowerCase();
+    const isLiquid = nu === 'ml' || nu === 'มล' || nu === 'l' || nu === 'ลิตร' || nu === 'liter';
+    const unitOptions = hasBaseWeight
+      ? (isLiquid
+        ? [
+          { val: 'ml', lbl: 'ml' },
+          { val: 'l', lbl: 'ลิตร' },
+          { val: 'g', lbl: 'กรัม (g)' },
+          { val: 'kg', lbl: 'กก. (kg)' },
+          { val: 'piece', lbl: item.pieceName || 'ชิ้น' }
+        ]
+        : [
+          { val: 'g', lbl: 'กรัม (g)' },
+          { val: 'kg', lbl: 'กก. (kg)' },
+          { val: 'ml', lbl: 'ml' },
+          { val: 'l', lbl: 'ลิตร' },
+          { val: 'piece', lbl: item.pieceName || 'ชิ้น' }
+        ])
+      : [{ val: 'piece', lbl: item.pieceName || 'ชิ้น' }];
+    const currentUnit = item.customUnit || this.getPackSellDefaultMatUnit(item.exp, item.pricing);
 
-  confirmPackSellPickerModal() {
-    const kind = this._packSellPickerKind || 'MATERIAL';
-    const available = this.getPackSellAvailableExpenses(kind);
-    const picked = available.filter(exp => this._packSellPickerDraftIds.has(String(exp.id)));
-
-    if (kind === 'PACKAGING') {
-      this.selectedPackSellPkgs = picked.map(exp => {
-        const pricing = this.getExpenseUnitPricing(exp);
-        const totalCost = Number(exp.amount) || 0;
-        const pSize = Number(exp.packSize) || 1;
-        const costPerPiece = pricing ? pricing.costPerPiece : (totalCost / pSize);
-        const pieceName = pricing ? pricing.pieceName : (exp.packUnit || 'ชิ้น');
-        return { exp, pricing, costPerPiece, pieceName };
-      });
-    } else {
-      this.selectedPackSellMats = picked.map(exp => {
-        const pricing = this.getExpenseUnitPricing(exp);
-        const totalCost = Number(exp.amount) || 0;
-        const pSize = Number(exp.packSize) || 1;
-        const pUnit = exp.packUnit || 'หน่วย';
-        const costPerPiece = pricing ? pricing.costPerPiece : (totalCost / pSize);
-        const pieceName = pricing ? pricing.pieceName : pUnit;
-        return { exp, pricing, totalCost, costPerPiece, pieceName, pSize, pUnit };
-      });
-    }
-
-    this.renderPackSellSelectedSummary(kind);
-    document.getElementById('packSellPickerModal')?.classList.remove('active');
-    this.calculatePackSell();
-  }
-
-  removePackSellSelectedItem(kind, expId) {
-    if (kind === 'PACKAGING') {
-      this.selectedPackSellPkgs = (this.selectedPackSellPkgs || []).filter(p => String(p.exp.id) !== String(expId));
-    } else {
-      this.selectedPackSellMats = (this.selectedPackSellMats || []).filter(m => String(m.exp.id) !== String(expId));
-    }
-    this.renderPackSellSelectedSummary(kind);
-    this.calculatePackSell();
-  }
-
-  renderPackSellSelectedSummary(kind) {
-    const isPkg = kind === 'PACKAGING';
-    const list = isPkg ? (this.selectedPackSellPkgs || []) : (this.selectedPackSellMats || []);
-    const infoBox = document.getElementById(isPkg ? 'packSellPackagingInfo' : 'packSellMaterialInfo');
-    const countBadge = document.getElementById(isPkg ? 'packSellPkgCountBadge' : 'packSellMatCountBadge');
-    if (countBadge) countBadge.textContent = `${list.length} รายการ`;
-    if (!infoBox) return;
-
-    if (list.length === 0) {
-      infoBox.style.display = 'none';
-      infoBox.innerHTML = '';
-      return;
-    }
-
-    const totalSum = isPkg
-      ? list.reduce((s, p) => s + p.costPerPiece, 0)
-      : list.reduce((s, m) => s + m.totalCost, 0);
-
-    const bg = isPkg ? '#fefce8' : '#eff6ff';
-    const border = isPkg ? '#fde68a' : '#bfdbfe';
-    const accent = isPkg ? '#b45309' : '#1d4ed8';
-
-    infoBox.style.display = 'block';
-    infoBox.innerHTML = `
-    <div style="padding:0.65rem 0.75rem; background:${bg}; border-radius:10px; border:1px solid ${border}; display:flex; flex-direction:column; gap:0.4rem;">
-      ${list.map(item => `
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; background:#ffffff; padding:0.35rem 0.55rem; border-radius:7px; border:1px solid ${border}; font-size:0.82rem;">
-          <span style="font-weight:700; color:#1e293b; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${this.escapeHtml(item.exp.title)}</span>
-          <div style="display:flex; align-items:center; gap:0.45rem; flex-shrink:0;">
-            <span style="font-weight:700; color:${accent};">฿${(isPkg ? item.costPerPiece : item.totalCost).toFixed(2)}${isPkg ? `/${item.pieceName}` : ''}</span>
-            <button type="button" onclick="app.removePackSellSelectedItem('${kind}', '${item.exp.id}')" title="นำออก" style="background:none; border:none; color:#ef4444; cursor:pointer; font-weight:800; font-size:0.9rem; line-height:1; padding:0 2px;">&times;</button>
+    return `
+          <div class="ps-mat-item-card">
+            <div class="ps-mat-item-top">
+              <span class="ps-mat-item-title">${this.escapeHtml(item.exp.title)}</span>
+              <div class="ps-mat-item-right">
+                <span class="ps-mat-item-cost" id="psMatItemCost_${eid}">${this.formatPackSellMatUsageText(item)}</span>
+                <button type="button" class="ps-mat-remove-btn" onclick="app.removePackSellSelectedItem('${kind}', '${eid}')" title="นำออก">&times;</button>
+              </div>
+            </div>
+            <div class="ps-mat-mode-row">
+              <div class="ps-mat-mode-pills">
+                <button type="button" class="ps-mat-mode-btn ${!item.useCustomQty ? 'active' : ''}" onclick="app.togglePackSellMatMode('${eid}', false)">ไม่ระบุปริมาณ</button>
+                <button type="button" class="ps-mat-mode-btn ${item.useCustomQty ? 'active' : ''}" onclick="app.togglePackSellMatMode('${eid}', true)">ระบุปริมาณ</button>
+              </div>
+              ${item.useCustomQty ? `
+                <div class="ps-mat-qty-wrap">
+                  <input type="number" id="psMatQtyInput_${eid}" class="form-input ps-mat-qty-input"
+                    value="${this.escapeHtml(item.customQty ?? '')}" placeholder="0" min="0" step="any"
+                    oninput="app.onPackSellMatQtyChange('${eid}', this.value)">
+                  <select class="form-input ps-mat-unit-select" onchange="app.onPackSellMatUnitChange('${eid}', this.value)">
+                    ${unitOptions.map(u => `<option value="${u.val}" ${u.val === currentUnit ? 'selected' : ''}>${this.escapeHtml(u.lbl)}</option>`).join('')}
+                  </select>
+                </div>
+              ` : `
+                <span class="ps-mat-full-hint">ทั้งรายการ (฿${item.totalCost.toFixed(2)})</span>
+              `}
+            </div>
           </div>
-        </div>
-      `).join('')}
-      <div style="font-size:0.78rem; font-weight:700; color:${accent}; text-align:right; padding-top:2px;">
+        `;
+  }).join('')}
+      <div id="${isPkg ? 'psPkgTotalCostLabel' : 'psMatTotalCostLabel'}" style="font-size:0.78rem; font-weight:700; color:${accent}; text-align:right; padding-top:2px;">
         ${isPkg ? `รวมต้นทุนบรรจุภัณฑ์/ชิ้น: ฿${totalSum.toFixed(2)}` : `รวมต้นทุนวัตถุดิบทั้งหมด: ฿${totalSum.toFixed(2)}`}
       </div>
     </div>
   `;
+}
+
+calculatePackSell() {
+  const resultSection = document.getElementById('packSellResultSection');
+  const emptySection = document.getElementById('packSellResultEmpty');
+  const qty = parseInt(document.getElementById('packSellQty')?.value) || 0;
+  const sellMode = this.packSellPriceMode === 'bundle' ? 'bundle' : 'unit';
+  const bundlePieces = Math.max(1, parseInt(document.getElementById('packSellBundlePieces')?.value) || 1);
+  const bundlePrice = parseFloat(document.getElementById('packSellBundlePrice')?.value) || 0;
+  const price = sellMode === 'bundle'
+    ? (bundlePrice > 0 ? bundlePrice / bundlePieces : 0)
+    : (parseFloat(document.getElementById('packSellPrice')?.value) || 0);
+  const mats = this.selectedPackSellMats || [];
+  const pkgs = this.selectedPackSellPkgs || [];
+
+  if (mats.length === 0 || qty <= 0 || price <= 0) {
+    if (resultSection) resultSection.style.display = 'none';
+    if (emptySection) emptySection.style.display = 'flex';
+    return;
   }
 
-  calculatePackSell() {
-    const resultSection = document.getElementById('packSellResultSection');
-    const emptySection = document.getElementById('packSellResultEmpty');
-    const qty = parseInt(document.getElementById('packSellQty')?.value) || 0;
-    const price = parseFloat(document.getElementById('packSellPrice')?.value) || 0;
-    const mats = this.selectedPackSellMats || [];
-    const pkgs = this.selectedPackSellPkgs || [];
+  const totalMatCost = mats.reduce((s, m) => s + this.getPackSellMaterialCost(m), 0);
+  const matCostPer = totalMatCost / qty;
+  const pkgCostPer = pkgs.reduce((s, p) => s + p.costPerPiece, 0);
+  const totalCostPer = matCostPer + pkgCostPer;
+  const totalRevenue = price * qty;
+  const profitPer = price - totalCostPer;
+  const totalProfit = profitPer * qty;
 
-    if (mats.length === 0 || qty <= 0 || price <= 0) {
-      if (resultSection) resultSection.style.display = 'none';
-      if (emptySection) emptySection.style.display = 'flex';
-      return;
-    }
+  if (emptySection) emptySection.style.display = 'none';
+  if (resultSection) resultSection.style.display = 'block';
 
-    const totalMatCost = mats.reduce((s, m) => s + m.totalCost, 0);
-    const matCostPer = totalMatCost / qty;
-    const pkgCostPer = pkgs.reduce((s, p) => s + p.costPerPiece, 0);
-    const totalCostPer = matCostPer + pkgCostPer;
-    const totalRevenue = price * qty;
-    const profitPer = price - totalCostPer;
-    const totalProfit = profitPer * qty;
+  const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = `฿${val.toFixed(2)}`; };
+  setEl('psResMaterialCostPer', matCostPer);
+  setEl('psResPackagingCostPer', pkgCostPer);
+  setEl('psResTotalCostPer', totalCostPer);
+  setEl('psResSellPricePer', price);
+  setEl('psResTotalRevenue', totalRevenue);
+  setEl('psResProfitPer', profitPer);
+  setEl('psResTotalProfit', totalProfit);
 
-    if (emptySection) emptySection.style.display = 'none';
-    if (resultSection) resultSection.style.display = 'block';
-
-    const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = `฿${val.toFixed(2)}`; };
-    setEl('psResMaterialCostPer', matCostPer);
-    setEl('psResPackagingCostPer', pkgCostPer);
-    setEl('psResTotalCostPer', totalCostPer);
-    setEl('psResSellPricePer', price);
-    setEl('psResTotalRevenue', totalRevenue);
-    setEl('psResProfitPer', profitPer);
-    setEl('psResTotalProfit', totalProfit);
-
-    // Summary banner
-    const banner = document.getElementById('packSellSummaryBanner');
-    if (banner) {
-      const matName = mats.map(m => m.exp.title).join(' + ') || 'วัตถุดิบ';
-      const pkgName = pkgs.length > 0 ? pkgs.map(p => p.exp.title).join(' + ') : '-';
-      const profitClass = totalProfit >= 0 ? 'color:#16a34a;' : 'color:#dc2626;';
-      banner.innerHTML = `
+  // Summary banner
+  const banner = document.getElementById('packSellSummaryBanner');
+  if (banner) {
+    const matName = mats.map(m => m.exp.title).join(' + ') || 'วัตถุดิบ';
+    const pkgName = pkgs.length > 0 ? pkgs.map(p => p.exp.title).join(' + ') : '-';
+    const profitClass = totalProfit >= 0 ? 'color:#16a34a;' : 'color:#dc2626;';
+    const sellDesc = sellMode === 'bundle'
+      ? `จำนวน <strong>${qty}</strong> ชิ้น · ขายชุดละ <strong>${bundlePieces} ชิ้น ฿${bundlePrice}</strong> (เฉลี่ย ฿${price.toFixed(2)}/ชิ้น)`
+      : `จำนวน <strong>${qty}</strong> ชิ้น × ขายชิ้นละ <strong>฿${price.toFixed(2)}</strong>`;
+    banner.innerHTML = `
         <div style="padding:0.75rem 1rem; background:linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%); border-radius:10px; border:1px solid #bbf7d0; font-size:0.85rem; line-height:1.6;">
           <div style="font-weight:700; margin-bottom:0.3rem;">📋 สรุป: ${this.escapeHtml(matName)} แพ็คใส่ ${this.escapeHtml(pkgName)}</div>
-          <div>จำนวน <strong>${qty}</strong> ชิ้น × ขายชิ้นละ <strong>฿${price.toFixed(2)}</strong></div>
+          <div>${sellDesc}</div>
           <div>ต้นทุนรวมต่อชิ้น: <strong style="color:#dc2626;">฿${totalCostPer.toFixed(2)}</strong> | กำไรต่อชิ้น: <strong style="${profitClass}">฿${profitPer.toFixed(2)}</strong></div>
           <div style="margin-top:0.3rem; font-weight:700; font-size:1rem; ${profitClass}">🎯 กำไรรวม: ฿${totalProfit.toFixed(2)}</div>
         </div>
       `;
-    }
-
-    // Store for save
-    this.packSellCalcResult = {
-      matIds: mats.map(m => String(m.exp.id)),
-      pkgIds: pkgs.map(p => String(p.exp.id)),
-      matName: mats.map(m => m.exp.title).join(' + ') || 'วัตถุดิบ',
-      pkgName: pkgs.map(p => p.exp.title).join(' + '),
-      qty, price, matCostPer, pkgCostPer, totalCostPer, totalRevenue, profitPer, totalProfit
-    };
   }
 
-  savePackSellToStock() {
-    if (!this.packSellCalcResult || this.packSellCalcResult.qty <= 0) {
-      this.showToast('กรุณากรอกข้อมูลให้ครบก่อนบันทึก', 'error');
-      return;
-    }
+  // Store for save
+  const defaultMatName = mats.map(m => m.exp.title).join(' + ') || 'วัตถุดิบ';
+  const defaultPkgName = pkgs.map(p => p.exp.title).join(' + ');
+  const defaultProductName = `${defaultMatName} (แพ็คขาย${defaultPkgName ? ' ใส่' + defaultPkgName : ''})`;
+  const productNameEl = document.getElementById('packSellProductNameInput');
+  if (productNameEl && productNameEl.dataset.userEdited !== '1') {
+    productNameEl.value = defaultProductName;
+  }
 
-    const r = this.packSellCalcResult;
-    const productName = `${r.matName} (แพ็คขาย${r.pkgName ? ' ใส่' + r.pkgName : ''})`;
+  this.packSellCalcResult = {
+    matIds: mats.map(m => String(m.exp.id)),
+    matDetails: mats.map(m => ({
+      id: String(m.exp.id),
+      useCustomQty: Boolean(m.useCustomQty),
+      customQty: m.customQty ?? '',
+      customUnit: m.customUnit || this.getPackSellDefaultMatUnit(m.exp, m.pricing)
+    })),
+    pkgIds: pkgs.map(p => String(p.exp.id)),
+    matName: defaultMatName,
+    pkgName: defaultPkgName,
+    qty, price, sellMode, bundlePieces, bundlePrice, matCostPer, pkgCostPer, totalCostPer, totalRevenue, profitPer, totalProfit
+  };
+}
 
-    if (!Array.isArray(this.data.stockItems)) this.data.stockItems = [];
-    if (!Array.isArray(this.data.stockLogs)) this.data.stockLogs = [];
-    if (!Array.isArray(this.data.packSellLogs)) this.data.packSellLogs = [];
+savePackSellToStock() {
+  if (!this.packSellCalcResult || this.packSellCalcResult.qty <= 0) {
+    this.showToast('กรุณากรอกข้อมูลให้ครบก่อนบันทึก', 'error');
+    return;
+  }
 
-    const isEditing = Boolean(this.editingPackSellLogId);
-    let oldLogIdx = -1;
-    let oldLog = null;
-    if (isEditing) {
-      oldLogIdx = this.data.packSellLogs.findIndex(l => l && l.id === this.editingPackSellLogId);
-      if (oldLogIdx !== -1) {
-        oldLog = this.data.packSellLogs[oldLogIdx];
-        if (oldLog.stockItemId) {
-          const prevStk = this.data.stockItems.find(s => s && String(s.id) === String(oldLog.stockItemId));
-          if (prevStk) {
-            prevStk.qty = Math.max(0, (Number(prevStk.qty) || 0) - (Number(oldLog.qty) || 0));
-          }
+  const r = this.packSellCalcResult;
+  const customProductName = (document.getElementById('packSellProductNameInput')?.value || '').trim();
+  const productName = customProductName || `${r.matName} (แพ็คขาย${r.pkgName ? ' ใส่' + r.pkgName : ''})`;
+
+  if (!Array.isArray(this.data.stockItems)) this.data.stockItems = [];
+  if (!Array.isArray(this.data.stockLogs)) this.data.stockLogs = [];
+  if (!Array.isArray(this.data.packSellLogs)) this.data.packSellLogs = [];
+
+  const isEditing = Boolean(this.editingPackSellLogId);
+  let oldLogIdx = -1;
+  let oldLog = null;
+  if (isEditing) {
+    oldLogIdx = this.data.packSellLogs.findIndex(l => l && l.id === this.editingPackSellLogId);
+    if (oldLogIdx !== -1) {
+      oldLog = this.data.packSellLogs[oldLogIdx];
+      if (oldLog.stockItemId) {
+        const prevStk = this.data.stockItems.find(s => s && String(s.id) === String(oldLog.stockItemId));
+        if (prevStk) {
+          prevStk.qty = Math.max(0, (Number(prevStk.qty) || 0) - (Number(oldLog.qty) || 0));
         }
       }
     }
-
-    const existing = this.data.stockItems.find(s => s.name && s.name.toLowerCase() === productName.toLowerCase());
-    let savedStockId = null;
-    const saleDate = document.getElementById('packSellSaveDate')?.value || this.formatDate(new Date());
-
-    if (existing) {
-      const oldQty = Number(existing.qty) || 0;
-      existing.qty = oldQty + r.qty;
-      existing.unitCost = parseFloat(r.totalCostPer.toFixed(2));
-      existing.sellingPrice = r.price;
-      savedStockId = existing.id;
-      this.logStockAction(existing.name, 'RESTOCK', r.qty, existing.qty, existing.unit || 'ชิ้น',
-        `${isEditing ? 'แก้ไข' : ''}แพ็คขาย +${r.qty} ชิ้น ทุน ฿${r.totalCostPer.toFixed(2)} ขาย ฿${r.price}`,
-        { itemId: existing.id, date: saleDate }
-      );
-    } else {
-      const newItem = {
-        id: 'stk_' + Date.now() + Math.random().toString(36).substring(2, 5),
-        name: productName,
-        category: 'PACK_SELL',
-        unit: 'ชิ้น',
-        qty: r.qty,
-        minQty: Math.max(1, Math.round(r.qty * 0.25)),
-        unitCost: parseFloat(r.totalCostPer.toFixed(2)),
-        sellingPrice: r.price,
-        supplier: '',
-        note: `แพ็คจาก ${r.matName}${r.pkgName ? ' + ' + r.pkgName : ''}`
-      };
-      this.data.stockItems.push(newItem);
-      savedStockId = newItem.id;
-      this.logStockAction(newItem.name, 'RESTOCK', r.qty, r.qty, 'ชิ้น',
-        `สร้างสินค้าแพ็คขายใหม่ ${r.qty} ชิ้น ทุน ฿${r.totalCostPer.toFixed(2)} ขาย ฿${r.price}`,
-        { itemId: newItem.id, date: saleDate }
-      );
-    }
-
-    const now = new Date();
-    if (isEditing && oldLogIdx !== -1 && oldLog) {
-      this.data.packSellLogs[oldLogIdx] = {
-        ...oldLog,
-        date: saleDate,
-        stockItemId: savedStockId,
-        productName,
-        matIds: r.matIds,
-        pkgIds: r.pkgIds,
-        matName: r.matName,
-        pkgName: r.pkgName,
-        qty: r.qty,
-        price: r.price,
-        matCostPer: r.matCostPer,
-        pkgCostPer: r.pkgCostPer,
-        totalCostPer: r.totalCostPer,
-        totalRevenue: r.totalRevenue,
-        profitPer: r.profitPer,
-        totalProfit: r.totalProfit
-      };
-      this.showToast(`✅ อัปเดตประวัติ "${productName}" (${r.qty} ชิ้น) เรียบร้อยแล้ว`, 'success');
-    } else {
-      this.data.packSellLogs.unshift({
-        id: 'psl_' + Date.now() + Math.random().toString(36).substring(2, 5),
-        date: saleDate,
-        time: now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
-        timestamp: Date.now(),
-        stockItemId: savedStockId,
-        productName,
-        matIds: r.matIds,
-        pkgIds: r.pkgIds,
-        matName: r.matName,
-        pkgName: r.pkgName,
-        qty: r.qty,
-        price: r.price,
-        matCostPer: r.matCostPer,
-        pkgCostPer: r.pkgCostPer,
-        totalCostPer: r.totalCostPer,
-        totalRevenue: r.totalRevenue,
-        profitPer: r.profitPer,
-        totalProfit: r.totalProfit
-      });
-      this.showToast(`บันทึก "${productName}" +${r.qty} ชิ้น เข้าสต๊อกสำเร็จ!`, 'success');
-    }
-
-    this.editingPackSellLogId = null;
-    const btnText = document.getElementById('btnSavePackSellToStockText');
-    const cancelBtn = document.getElementById('btnCancelEditPackSellLog');
-    if (btnText) btnText.textContent = 'บันทึกเข้าสต๊อกร้านค้า';
-    if (cancelBtn) cancelBtn.style.display = 'none';
-
-    this.saveData();
-    this.renderPackSellHistory();
-    this.renderStock();
-    this.renderLowStockAlertView();
-    this.renderDashboard();
   }
 
-  setPsHistoryDateFilter(mode) {
-    const input = document.getElementById('packSellHistoryDateFilter');
-    if (input) {
-      input.value = mode === 'today' ? this.formatDate(new Date()) : '';
-    }
-    this.renderPackSellHistory();
+  const existing = this.data.stockItems.find(s => s.name && s.name.toLowerCase() === productName.toLowerCase());
+  let savedStockId = null;
+  const saleDate = document.getElementById('packSellSaveDate')?.value || this.formatDate(new Date());
+
+  if (existing) {
+    const oldQty = Number(existing.qty) || 0;
+    existing.qty = oldQty + r.qty;
+    existing.unitCost = parseFloat(r.totalCostPer.toFixed(2));
+    existing.sellingPrice = r.price;
+    savedStockId = existing.id;
+    this.logStockAction(existing.name, 'RESTOCK', r.qty, existing.qty, existing.unit || 'ชิ้น',
+      `${isEditing ? 'แก้ไข' : ''}แพ็คขาย +${r.qty} ชิ้น ทุน ฿${r.totalCostPer.toFixed(2)} ขาย ฿${r.price}`,
+      { itemId: existing.id, date: saleDate }
+    );
+  } else {
+    const newItem = {
+      id: 'stk_' + Date.now() + Math.random().toString(36).substring(2, 5),
+      name: productName,
+      category: 'PACK_SELL',
+      unit: 'ชิ้น',
+      qty: r.qty,
+      minQty: Math.max(1, Math.round(r.qty * 0.25)),
+      unitCost: parseFloat(r.totalCostPer.toFixed(2)),
+      sellingPrice: r.price,
+      supplier: '',
+      note: `แพ็คจาก ${r.matName}${r.pkgName ? ' + ' + r.pkgName : ''}`
+    };
+    this.data.stockItems.push(newItem);
+    savedStockId = newItem.id;
+    this.logStockAction(newItem.name, 'RESTOCK', r.qty, r.qty, 'ชิ้น',
+      `สร้างสินค้าแพ็คขายใหม่ ${r.qty} ชิ้น ทุน ฿${r.totalCostPer.toFixed(2)} ขาย ฿${r.price}`,
+      { itemId: newItem.id, date: saleDate }
+    );
   }
 
-  renderPackSellHistory() {
-    const listEl = document.getElementById('packSellHistoryList');
-    const badgeEl = document.getElementById('packSellHistoryCount');
-    const dateInput = document.getElementById('packSellHistoryDateFilter');
-    const searchInput = document.getElementById('packSellHistorySearch');
-    const searchClearBtn = document.getElementById('packSellHistorySearchClearBtn');
-    const btnAll = document.getElementById('btnPsHistoryAllFilter');
-    const btnToday = document.getElementById('btnPsHistoryTodayFilter');
-    const summaryEl = document.getElementById('psHistoryFilteredSummary');
-    if (!listEl) return;
+  const now = new Date();
+  if (isEditing && oldLogIdx !== -1 && oldLog) {
+    this.data.packSellLogs[oldLogIdx] = {
+      ...oldLog,
+      date: saleDate,
+      stockItemId: savedStockId,
+      productName,
+      matIds: r.matIds,
+      matDetails: r.matDetails,
+      pkgIds: r.pkgIds,
+      matName: r.matName,
+      pkgName: r.pkgName,
+      qty: r.qty,
+      price: r.price,
+      sellMode: r.sellMode || 'unit',
+      bundlePieces: r.bundlePieces || 1,
+      bundlePrice: r.bundlePrice || 0,
+      matCostPer: r.matCostPer,
+      pkgCostPer: r.pkgCostPer,
+      totalCostPer: r.totalCostPer,
+      totalRevenue: r.totalRevenue,
+      profitPer: r.profitPer,
+      totalProfit: r.totalProfit
+    };
+    this.showToast(`✅ อัปเดตประวัติ "${productName}" (${r.qty} ชิ้น) เรียบร้อยแล้ว`, 'success');
+  } else {
+    this.data.packSellLogs.unshift({
+      id: 'psl_' + Date.now() + Math.random().toString(36).substring(2, 5),
+      date: saleDate,
+      time: now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+      timestamp: Date.now(),
+      stockItemId: savedStockId,
+      productName,
+      matIds: r.matIds,
+      matDetails: r.matDetails,
+      pkgIds: r.pkgIds,
+      matName: r.matName,
+      pkgName: r.pkgName,
+      qty: r.qty,
+      price: r.price,
+      sellMode: r.sellMode || 'unit',
+      bundlePieces: r.bundlePieces || 1,
+      bundlePrice: r.bundlePrice || 0,
+      matCostPer: r.matCostPer,
+      pkgCostPer: r.pkgCostPer,
+      totalCostPer: r.totalCostPer,
+      totalRevenue: r.totalRevenue,
+      profitPer: r.profitPer,
+      totalProfit: r.totalProfit
+    });
+    this.showToast(`บันทึก "${productName}" +${r.qty} ชิ้น เข้าสต๊อกสำเร็จ!`, 'success');
+  }
 
-    if (!Array.isArray(this.data.packSellLogs)) {
-      this.data.packSellLogs = [];
-    }
-    const logs = this.data.packSellLogs;
-    const selectedDate = (dateInput?.value || '').trim();
-    const searchQuery = (searchInput?.value || '').trim().toLowerCase();
-    const todayStr = this.formatDate(new Date());
+  this.editingPackSellLogId = null;
+  const productNameEl = document.getElementById('packSellProductNameInput');
+  if (productNameEl) {
+    productNameEl.dataset.userEdited = '';
+  }
+  const btnText = document.getElementById('btnSavePackSellToStockText');
+  const cancelBtn = document.getElementById('btnCancelEditPackSellLog');
+  if (btnText) btnText.textContent = 'บันทึกเข้าสต๊อกร้านค้า';
+  if (cancelBtn) cancelBtn.style.display = 'none';
 
-    if (searchClearBtn) {
-      searchClearBtn.style.display = searchQuery ? 'block' : 'none';
-    }
-    if (btnAll) btnAll.style.display = selectedDate ? 'inline-flex' : 'none';
-    if (btnToday) {
-      const isTodayActive = selectedDate === todayStr;
-      btnToday.classList.toggle('is-active', isTodayActive);
-    }
+  this.saveData();
+  this.renderPackSellHistory();
+  this.renderStock();
+  this.renderLowStockAlertView();
+  this.renderDashboard();
+}
 
-    let filteredLogs = selectedDate
-      ? logs.filter(l => String(l.date || '').substring(0, 10) === selectedDate)
-      : logs;
+setPsHistoryDateFilter(mode) {
+  const input = document.getElementById('packSellHistoryDateFilter');
+  if (input) {
+    input.value = mode === 'today' ? this.formatDate(new Date()) : '';
+  }
+  this.renderPackSellHistory();
+}
 
-    if (searchQuery) {
-      filteredLogs = filteredLogs.filter(l => {
-        const pName = String(l.productName || '').toLowerCase();
-        const mName = String(l.matName || '').toLowerCase();
-        const kName = String(l.pkgName || '').toLowerCase();
-        const dStr = String(l.date || '').toLowerCase();
-        const thaiD = String(this.formatThaiDate(l.date) || '').toLowerCase();
-        return pName.includes(searchQuery) || mName.includes(searchQuery) || kName.includes(searchQuery) || dStr.includes(searchQuery) || thaiD.includes(searchQuery);
-      });
-    }
+renderPackSellHistory() {
+  const listEl = document.getElementById('packSellHistoryList');
+  const badgeEl = document.getElementById('packSellHistoryCount');
+  const dateInput = document.getElementById('packSellHistoryDateFilter');
+  const searchInput = document.getElementById('packSellHistorySearch');
+  const searchClearBtn = document.getElementById('packSellHistorySearchClearBtn');
+  const btnAll = document.getElementById('btnPsHistoryAllFilter');
+  const btnToday = document.getElementById('btnPsHistoryTodayFilter');
+  const summaryEl = document.getElementById('psHistoryFilteredSummary');
+  if (!listEl) return;
 
-    if (badgeEl) {
-      badgeEl.textContent = (selectedDate || searchQuery)
-        ? `${filteredLogs.length} / ${logs.length} รายการ`
-        : `${logs.length} รายการ`;
-    }
+  if (!Array.isArray(this.data.packSellLogs)) {
+    this.data.packSellLogs = [];
+  }
+  const logs = this.data.packSellLogs;
+  const selectedDate = (dateInput?.value || '').trim();
+  const searchQuery = (searchInput?.value || '').trim().toLowerCase();
+  const todayStr = this.formatDate(new Date());
 
-    const sumQty = logs.reduce((s, l) => s + (Number(l.qty) || 0), 0);
-    const sumRev = logs.reduce((s, l) => s + (Number(l.totalRevenue) || 0), 0);
-    const sumProfit = logs.reduce((s, l) => s + (Number(l.totalProfit) || 0), 0);
-    const isHeroProfit = sumProfit >= 0;
+  if (searchClearBtn) {
+    searchClearBtn.style.display = searchQuery ? 'block' : 'none';
+  }
+  if (btnAll) btnAll.style.display = selectedDate ? 'inline-flex' : 'none';
+  if (btnToday) {
+    const isTodayActive = selectedDate === todayStr;
+    btnToday.classList.toggle('is-active', isTodayActive);
+  }
 
-    const heroQtyEl = document.getElementById('psHeroTotalHistoryQty');
-    if (heroQtyEl) heroQtyEl.textContent = `${sumQty.toLocaleString()} ชิ้น`;
+  let filteredLogs = selectedDate
+    ? logs.filter(l => String(l.date || '').substring(0, 10) === selectedDate)
+    : logs;
 
-    const heroRevEl = document.getElementById('psHeroTotalHistoryRevenue');
-    if (heroRevEl) heroRevEl.textContent = `฿${sumRev.toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  if (searchQuery) {
+    filteredLogs = filteredLogs.filter(l => {
+      const pName = String(l.productName || '').toLowerCase();
+      const mName = String(l.matName || '').toLowerCase();
+      const kName = String(l.pkgName || '').toLowerCase();
+      const dStr = String(l.date || '').toLowerCase();
+      const thaiD = String(this.formatThaiDate(l.date) || '').toLowerCase();
+      return pName.includes(searchQuery) || mName.includes(searchQuery) || kName.includes(searchQuery) || dStr.includes(searchQuery) || thaiD.includes(searchQuery);
+    });
+  }
 
-    const heroProfitEl = document.getElementById('psHeroTotalHistoryProfit');
-    if (heroProfitEl) {
-      heroProfitEl.textContent = `${isHeroProfit ? '+' : ''}฿${sumProfit.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-      heroProfitEl.style.color = isHeroProfit ? '#6ee7b7' : '#fca5a5';
-    }
+  if (badgeEl) {
+    badgeEl.textContent = (selectedDate || searchQuery)
+      ? `${filteredLogs.length} / ${logs.length} รายการ`
+      : `${logs.length} รายการ`;
+  }
 
-    if (summaryEl) {
-      if (logs.length === 0) {
-        summaryEl.style.display = 'none';
-      } else {
-        const fQty = filteredLogs.reduce((s, l) => s + (Number(l.qty) || 0), 0);
-        const fRev = filteredLogs.reduce((s, l) => s + (Number(l.totalRevenue) || 0), 0);
-        const fProfit = filteredLogs.reduce((s, l) => s + (Number(l.totalProfit) || 0), 0);
-        const fCost = filteredLogs.reduce((s, l) => s + ((Number(l.totalCostPer) || 0) * (Number(l.qty) || 0)), 0);
-        const fIsProfit = fProfit >= 0;
-        const periodTitle = selectedDate
-          ? (selectedDate === todayStr ? `สรุปยอดวันนี้ (${this.formatThaiDate(selectedDate)})` : `สรุปยอดวันที่ ${this.formatThaiDate(selectedDate)}`)
-          : 'สรุปยอดประวัติทั้งหมด';
+  const sumQty = logs.reduce((s, l) => s + (Number(l.qty) || 0), 0);
+  const sumRev = logs.reduce((s, l) => s + (Number(l.totalRevenue) || 0), 0);
+  const sumProfit = logs.reduce((s, l) => s + (Number(l.totalProfit) || 0), 0);
+  const isHeroProfit = sumProfit >= 0;
 
-        summaryEl.style.display = 'block';
-        summaryEl.innerHTML = `
+  const heroQtyEl = document.getElementById('psHeroTotalHistoryQty');
+  if (heroQtyEl) heroQtyEl.textContent = `${sumQty.toLocaleString()} ชิ้น`;
+
+  const heroRevEl = document.getElementById('psHeroTotalHistoryRevenue');
+  if (heroRevEl) heroRevEl.textContent = `฿${sumRev.toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+
+  const heroProfitEl = document.getElementById('psHeroTotalHistoryProfit');
+  if (heroProfitEl) {
+    heroProfitEl.textContent = `${isHeroProfit ? '+' : ''}฿${sumProfit.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    heroProfitEl.style.color = isHeroProfit ? '#6ee7b7' : '#fca5a5';
+  }
+
+  if (summaryEl) {
+    if (logs.length === 0) {
+      summaryEl.style.display = 'none';
+    } else {
+      const fQty = filteredLogs.reduce((s, l) => s + (Number(l.qty) || 0), 0);
+      const fRev = filteredLogs.reduce((s, l) => s + (Number(l.totalRevenue) || 0), 0);
+      const fProfit = filteredLogs.reduce((s, l) => s + (Number(l.totalProfit) || 0), 0);
+      const fCost = filteredLogs.reduce((s, l) => s + ((Number(l.totalCostPer) || 0) * (Number(l.qty) || 0)), 0);
+      const fIsProfit = fProfit >= 0;
+      const periodTitle = selectedDate
+        ? (selectedDate === todayStr ? `สรุปยอดวันนี้ (${this.formatThaiDate(selectedDate)})` : `สรุปยอดวันที่ ${this.formatThaiDate(selectedDate)}`)
+        : 'สรุปยอดประวัติทั้งหมด';
+
+      summaryEl.style.display = 'block';
+      summaryEl.innerHTML = `
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.4rem; margin-bottom:0.55rem;">
             <span class="text-xs font-bold text-main">📊 ${this.escapeHtml(periodTitle)}</span>
             <span class="text-xs text-muted">${filteredLogs.length} รายการบันทึก</span>
@@ -12874,26 +13245,26 @@ class WaterFlowApp {
             </div>
           </div>
         `;
-      }
     }
+  }
 
-    if (logs.length === 0) {
-      listEl.innerHTML = `
+  if (logs.length === 0) {
+    listEl.innerHTML = `
       <div class="figma-tx-empty" style="padding:1.5rem 1rem; grid-column:1 / -1;">
         <div class="figma-tx-empty-icon"><i data-lucide="inbox"></i></div>
         <div class="figma-tx-empty-title">ยังไม่มีประวัติของแพ็คขาย</div>
         <div class="figma-tx-empty-desc">คำนวณแล้วกด "บันทึกเข้าสต๊อกร้านค้า" เพื่อเก็บประวัติที่นี่</div>
       </div>
     `;
-      this.refreshLucide();
-      return;
-    }
+    this.refreshLucide();
+    return;
+  }
 
-    if (filteredLogs.length === 0) {
-      const emptyMsg = searchQuery
-        ? `ไม่พบประวัติแพ็คขายที่ตรงกับ "${this.escapeHtml(searchInput.value.trim())}"`
-        : `ไม่พบประวัติแพ็คขายในวันที่ ${this.escapeHtml(this.formatThaiDate(selectedDate))}`;
-      listEl.innerHTML = `
+  if (filteredLogs.length === 0) {
+    const emptyMsg = searchQuery
+      ? `ไม่พบประวัติแพ็คขายที่ตรงกับ "${this.escapeHtml(searchInput.value.trim())}"`
+      : `ไม่พบประวัติแพ็คขายในวันที่ ${this.escapeHtml(this.formatThaiDate(selectedDate))}`;
+    listEl.innerHTML = `
       <div class="figma-tx-empty" style="padding:1.5rem 1rem; grid-column:1 / -1;">
         <div class="figma-tx-empty-icon"><i data-lucide="search-x"></i></div>
         <div class="figma-tx-empty-title">${emptyMsg}</div>
@@ -12901,17 +13272,17 @@ class WaterFlowApp {
         <button type="button" class="btn-fastwork btn-sm mt-2" onclick="if(document.getElementById('packSellHistorySearch'))document.getElementById('packSellHistorySearch').value=''; app.setPsHistoryDateFilter('all')">ดูประวัติทั้งหมด (${logs.length} รายการ)</button>
       </div>
     `;
-      this.refreshLucide();
-      return;
-    }
+    this.refreshLucide();
+    return;
+  }
 
-    listEl.innerHTML = filteredLogs.map(log => {
-      const totalCostAll = (Number(log.totalCostPer) || 0) * (Number(log.qty) || 0);
-      const totalProfit = Number(log.totalProfit) || 0;
-      const isProfit = totalProfit >= 0;
-      const profitColor = isProfit ? 'color:#15803d;' : 'color:#dc2626;';
+  listEl.innerHTML = filteredLogs.map(log => {
+    const totalCostAll = (Number(log.totalCostPer) || 0) * (Number(log.qty) || 0);
+    const totalProfit = Number(log.totalProfit) || 0;
+    const isProfit = totalProfit >= 0;
+    const profitColor = isProfit ? 'color:#15803d;' : 'color:#dc2626;';
 
-      return `
+    return `
       <div class="drink-sales-history-card dsh-card-clean">
         <div class="dsh-header">
           <div class="dsh-date">
@@ -12968,258 +13339,282 @@ class WaterFlowApp {
         </div>
       </div>
     `;
-    }).join('');
+  }).join('');
 
-    this.refreshLucide();
+  this.refreshLucide();
+}
+
+editPackSellLog(logId) {
+  const log = (this.data.packSellLogs || []).find(l => l && l.id === logId);
+  if (!log) return;
+
+  this.editingPackSellLogId = log.id;
+  const allExpenses = this.data.expenses || [];
+
+  // Restore selected materials
+  const matIds = Array.isArray(log.matIds) ? log.matIds.map(String) : [];
+  const matDetailsMap = new Map((Array.isArray(log.matDetails) ? log.matDetails : []).map(d => [String(d.id), d]));
+  this.selectedPackSellMats = matIds
+    .map(id => allExpenses.find(e => e && String(e.id) === id))
+    .filter(Boolean)
+    .map(exp => {
+      const pricing = this.getExpenseUnitPricing(exp);
+      const totalCost = Number(exp.amount) || 0;
+      const pSize = Number(exp.packSize) || 1;
+      const pUnit = exp.packUnit || 'หน่วย';
+      const costPerPiece = pricing ? pricing.costPerPiece : (totalCost / pSize);
+      const pieceName = pricing ? pricing.pieceName : pUnit;
+      const detail = matDetailsMap.get(String(exp.id));
+      return {
+        exp,
+        pricing,
+        totalCost,
+        costPerPiece,
+        pieceName,
+        pSize,
+        pUnit,
+        useCustomQty: detail ? Boolean(detail.useCustomQty) : false,
+        customQty: detail ? (detail.customQty ?? '') : '',
+        customUnit: detail ? (detail.customUnit || this.getPackSellDefaultMatUnit(exp, pricing)) : this.getPackSellDefaultMatUnit(exp, pricing)
+      };
+    });
+
+  // Restore selected packagings
+  const pkgIds = Array.isArray(log.pkgIds) ? log.pkgIds.map(String) : [];
+  this.selectedPackSellPkgs = pkgIds
+    .map(id => allExpenses.find(e => e && String(e.id) === id))
+    .filter(Boolean)
+    .map(exp => {
+      const pricing = this.getExpenseUnitPricing(exp);
+      const totalCost = Number(exp.amount) || 0;
+      const pSize = Number(exp.packSize) || 1;
+      const costPerPiece = pricing ? pricing.costPerPiece : (totalCost / pSize);
+      const pieceName = pricing ? pricing.pieceName : (exp.packUnit || 'ชิ้น');
+      return { exp, pricing, costPerPiece, pieceName };
+    });
+
+  this.renderPackSellSelectedSummary('MATERIAL');
+  this.renderPackSellSelectedSummary('PACKAGING');
+
+  const qtyEl = document.getElementById('packSellQty');
+  const priceEl = document.getElementById('packSellPrice');
+  const bundlePiecesEl = document.getElementById('packSellBundlePieces');
+  const bundlePriceEl = document.getElementById('packSellBundlePrice');
+  const productNameEl = document.getElementById('packSellProductNameInput');
+  const saveDateEl = document.getElementById('packSellSaveDate');
+  if (qtyEl) qtyEl.value = log.qty || '';
+  if (priceEl) priceEl.value = log.price || '';
+  if (bundlePiecesEl) bundlePiecesEl.value = log.bundlePieces || 2;
+  if (bundlePriceEl) bundlePriceEl.value = log.bundlePrice || '';
+  if (productNameEl) {
+    productNameEl.value = log.productName || '';
+    productNameEl.dataset.userEdited = log.productName ? '1' : '';
   }
+  if (saveDateEl) saveDateEl.value = String(log.date || this.formatDate(new Date())).substring(0, 10);
 
-  editPackSellLog(logId) {
-    const log = (this.data.packSellLogs || []).find(l => l && l.id === logId);
-    if (!log) return;
+  this.setPackSellPriceMode(log.sellMode === 'bundle' ? 'bundle' : 'unit');
 
-    this.editingPackSellLogId = log.id;
-    const allExpenses = this.data.expenses || [];
+  const btnText = document.getElementById('btnSavePackSellToStockText');
+  const cancelBtn = document.getElementById('btnCancelEditPackSellLog');
+  if (btnText) btnText.textContent = 'อัปเดตประวัติ & สต๊อก';
+  if (cancelBtn) cancelBtn.style.display = 'inline-flex';
 
-    // Restore selected materials
-    const matIds = Array.isArray(log.matIds) ? log.matIds.map(String) : [];
-    this.selectedPackSellMats = matIds
-      .map(id => allExpenses.find(e => e && String(e.id) === id))
-      .filter(Boolean)
-      .map(exp => {
-        const pricing = this.getExpenseUnitPricing(exp);
-        const totalCost = Number(exp.amount) || 0;
-        const pSize = Number(exp.packSize) || 1;
-        const pUnit = exp.packUnit || 'หน่วย';
-        const costPerPiece = pricing ? pricing.costPerPiece : (totalCost / pSize);
-        const pieceName = pricing ? pricing.pieceName : pUnit;
-        return { exp, pricing, totalCost, costPerPiece, pieceName, pSize, pUnit };
-      });
+  document.getElementById('tab-pack-sell')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  this.showToast(`📝 โหลดข้อมูล "${log.productName || log.matName}" สำหรับแก้ไขแล้ว`, 'info');
+}
 
-    // Restore selected packagings
-    const pkgIds = Array.isArray(log.pkgIds) ? log.pkgIds.map(String) : [];
-    this.selectedPackSellPkgs = pkgIds
-      .map(id => allExpenses.find(e => e && String(e.id) === id))
-      .filter(Boolean)
-      .map(exp => {
-        const pricing = this.getExpenseUnitPricing(exp);
-        const totalCost = Number(exp.amount) || 0;
-        const pSize = Number(exp.packSize) || 1;
-        const costPerPiece = pricing ? pricing.costPerPiece : (totalCost / pSize);
-        const pieceName = pricing ? pricing.pieceName : (exp.packUnit || 'ชิ้น');
-        return { exp, pricing, costPerPiece, pieceName };
-      });
-
-    this.renderPackSellSelectedSummary('MATERIAL');
-    this.renderPackSellSelectedSummary('PACKAGING');
-
-    const qtyEl = document.getElementById('packSellQty');
-    const priceEl = document.getElementById('packSellPrice');
-    const saveDateEl = document.getElementById('packSellSaveDate');
-    if (qtyEl) qtyEl.value = log.qty || '';
-    if (priceEl) priceEl.value = log.price || '';
-    if (saveDateEl) saveDateEl.value = String(log.date || this.formatDate(new Date())).substring(0, 10);
-
-    this.calculatePackSell();
-
-    const btnText = document.getElementById('btnSavePackSellToStockText');
-    const cancelBtn = document.getElementById('btnCancelEditPackSellLog');
-    if (btnText) btnText.textContent = 'อัปเดตประวัติ & สต๊อก';
-    if (cancelBtn) cancelBtn.style.display = 'inline-flex';
-
-    document.getElementById('tab-pack-sell')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    this.showToast(`📝 โหลดข้อมูล "${log.productName || log.matName}" สำหรับแก้ไขแล้ว`, 'info');
-  }
-
-  cancelEditPackSellLog() {
-    this.editingPackSellLogId = null;
-    const saveDateEl = document.getElementById('packSellSaveDate');
-    if (saveDateEl) saveDateEl.value = this.formatDate(new Date());
-    const btnText = document.getElementById('btnSavePackSellToStockText');
-    const cancelBtn = document.getElementById('btnCancelEditPackSellLog');
-    if (btnText) btnText.textContent = 'บันทึกเข้าสต๊อกร้านค้า';
-    if (cancelBtn) cancelBtn.style.display = 'none';
-    this.showToast('ยกเลิกการแก้ไขแล้ว', 'info');
-  }
+cancelEditPackSellLog() {
+  this.editingPackSellLogId = null;
+  const productNameEl = document.getElementById('packSellProductNameInput');
+  if (productNameEl) productNameEl.dataset.userEdited = '';
+  const saveDateEl = document.getElementById('packSellSaveDate');
+  if (saveDateEl) saveDateEl.value = this.formatDate(new Date());
+  const btnText = document.getElementById('btnSavePackSellToStockText');
+  const cancelBtn = document.getElementById('btnCancelEditPackSellLog');
+  if (btnText) btnText.textContent = 'บันทึกเข้าสต๊อกร้านค้า';
+  if (cancelBtn) cancelBtn.style.display = 'none';
+  this.showToast('ยกเลิกการแก้ไขแล้ว', 'info');
+}
 
   async deletePackSellLog(logId) {
-    if (!(await this.showConfirm({
-      message: 'คุณต้องการลบประวัติของแพ็คขายรายการนี้ใช่หรือไม่?',
-      detail: 'ยอดสต๊อกที่เติมจากรายการนี้จะถูกหักออก'
-    }))) return;
-    if (!Array.isArray(this.data.packSellLogs)) return;
-    const target = this.data.packSellLogs.find(l => l && l.id === logId);
-    if (target && target.stockItemId && Array.isArray(this.data.stockItems)) {
-      const stk = this.data.stockItems.find(s => s && String(s.id) === String(target.stockItemId));
-      if (stk) {
-        stk.qty = Math.max(0, (Number(stk.qty) || 0) - (Number(target.qty) || 0));
-      }
+  if (!(await this.showConfirm({
+    message: 'คุณต้องการลบประวัติของแพ็คขายรายการนี้ใช่หรือไม่?',
+    detail: 'ยอดสต๊อกที่เติมจากรายการนี้จะถูกหักออก'
+  }))) return;
+  if (!Array.isArray(this.data.packSellLogs)) return;
+  const target = this.data.packSellLogs.find(l => l && l.id === logId);
+  if (target && target.stockItemId && Array.isArray(this.data.stockItems)) {
+    const stk = this.data.stockItems.find(s => s && String(s.id) === String(target.stockItemId));
+    if (stk) {
+      stk.qty = Math.max(0, (Number(stk.qty) || 0) - (Number(target.qty) || 0));
     }
-    if (this.editingPackSellLogId === logId) {
-      this.cancelEditPackSellLog();
+  }
+  if (this.editingPackSellLogId === logId) {
+    this.cancelEditPackSellLog();
+  }
+  this.data.packSellLogs = this.data.packSellLogs.filter(l => l && l.id !== logId);
+  this.saveData();
+  this.renderPackSellHistory();
+  this.renderStock();
+  this.renderLowStockAlertView();
+  this.renderDashboard();
+  this.showToast('ลบประวัติของแพ็คขายเรียบร้อยแล้ว', 'info');
+}
+
+// =========================================================================
+// 💰 DRINK SALES - คำนวณการขายน้ำชง
+// =========================================================================
+
+populateDrinkSalesRecipes() {
+  this.renderDsInlineRecipes();
+}
+
+initDrinkSales() {
+  // Cup size config: persist in this.data so custom sizes, variants & prices are saved
+  const defaultSizes = [
+    { id: '10', oz: 10, label: '', mlDefault: 150, priceDefault: 5 },
+    { id: '16', oz: 16, label: '', mlDefault: 250, priceDefault: 10 },
+    { id: '28', oz: 28, label: '', mlDefault: 400, priceDefault: 20 }
+  ];
+  if (!Array.isArray(this.data.dsCupSizes) || this.data.dsCupSizes.length === 0) {
+    this.data.dsCupSizes = defaultSizes;
+  }
+  this.dsCupSizes = this.data.dsCupSizes;
+
+  if (!this.data.dsPackagingConfig || typeof this.data.dsPackagingConfig !== 'object') {
+    this.data.dsPackagingConfig = {};
+  }
+  this.dsCupSizes.forEach(s => {
+    if (!s.id) s.id = String(s.oz);
+    if (s.label === undefined) s.label = '';
+    if (!this.data.dsPackagingConfig[s.id]) {
+      this.data.dsPackagingConfig[s.id] = { bundled: false, bundledExpId: '', cupExpId: '', lidExpId: '', strawExpId: '', mlPerCup: s.mlDefault };
     }
-    this.data.packSellLogs = this.data.packSellLogs.filter(l => l && l.id !== logId);
-    this.saveData();
-    this.renderPackSellHistory();
-    this.renderStock();
-    this.renderLowStockAlertView();
-    this.renderDashboard();
-    this.showToast('ลบประวัติของแพ็คขายเรียบร้อยแล้ว', 'info');
+  });
+  this.dsPackagingConfig = this.data.dsPackagingConfig;
+
+  // Selected recipe IDs
+  if (!this.drinkSalesSelectedRecipeIds) this.drinkSalesSelectedRecipeIds = new Set();
+
+  // Render cup size config cards & cup count rows
+  this.renderDsCupSizeCards();
+  this.renderDsCupCountRows();
+  // Render inline recipe list
+  this.renderDsInlineRecipes();
+
+  // Bind calculate button
+  const btnCalc = document.getElementById('btnDrinkSalesCalculate');
+  if (btnCalc && !btnCalc._bound) {
+    btnCalc._bound = true;
+    btnCalc.addEventListener('click', () => this.calculateDrinkSalesProfit());
   }
 
-  // =========================================================================
-  // 💰 DRINK SALES - คำนวณการขายน้ำชง
-  // =========================================================================
-
-  populateDrinkSalesRecipes() {
-    this.renderDsInlineRecipes();
+  // Default save date to today
+  const saveDateInput = document.getElementById('drinkSalesSaveDate');
+  if (saveDateInput && !saveDateInput.value) {
+    saveDateInput.value = this.formatDate(new Date());
   }
 
-  initDrinkSales() {
-    // Cup size config: persist in this.data so custom sizes, variants & prices are saved
-    const defaultSizes = [
-      { id: '10', oz: 10, label: '', mlDefault: 150, priceDefault: 5 },
-      { id: '16', oz: 16, label: '', mlDefault: 250, priceDefault: 10 },
-      { id: '28', oz: 28, label: '', mlDefault: 400, priceDefault: 20 }
-    ];
-    if (!Array.isArray(this.data.dsCupSizes) || this.data.dsCupSizes.length === 0) {
-      this.data.dsCupSizes = defaultSizes;
-    }
-    this.dsCupSizes = this.data.dsCupSizes;
+  // Bind save log button
+  const btnSave = document.getElementById('btnSaveDrinkSalesLog');
+  if (btnSave && !btnSave._bound) {
+    btnSave._bound = true;
+    btnSave.addEventListener('click', () => this.saveDrinkSalesLog());
+  }
 
-    if (!this.data.dsPackagingConfig || typeof this.data.dsPackagingConfig !== 'object') {
-      this.data.dsPackagingConfig = {};
-    }
-    this.dsCupSizes.forEach(s => {
-      if (!s.id) s.id = String(s.oz);
-      if (s.label === undefined) s.label = '';
-      if (!this.data.dsPackagingConfig[s.id]) {
-        this.data.dsPackagingConfig[s.id] = { bundled: false, bundledExpId: '', cupExpId: '', lidExpId: '', strawExpId: '', mlPerCup: s.mlDefault };
-      }
+  this.renderDrinkSalesHistory();
+}
+
+// ═══ Get PACKAGING expenses for dropdown options (latest per product only, excluding out-of-stock/no-alert) ═══
+getDsPackagingOptions() {
+  const available = (this.data.expenses || [])
+    .filter(e => e && e.category === 'PACKAGING')
+    .filter(exp => this.isExpenseAvailableForSelection(exp));
+
+  // Sort newest first (by date desc, then id desc) so restocked/new bill wins over old depleted bill
+  const sorted = [...available].sort((a, b) => {
+    const dateCmp = String(b.date || '').localeCompare(String(a.date || ''));
+    if (dateCmp !== 0) return dateCmp;
+    return String(b.id || '').localeCompare(String(a.id || ''));
+  });
+
+  const seen = new Set();
+  const deduped = [];
+  sorted.forEach(exp => {
+    const key = exp.stockItemId ? `stk_${exp.stockItemId}` : `name_${this.normalizeProductName(exp.title)}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const pricing = this.getExpenseUnitPricing(exp);
+    const costPerPiece = pricing ? pricing.costPerPiece : (Number(exp.amount) || 0);
+    deduped.push({
+      id: exp.id,
+      stockItemId: exp.stockItemId || null,
+      normTitle: this.normalizeProductName(exp.title),
+      title: exp.title || 'ไม่ระบุ',
+      costPerPiece,
+      pricingLabel: pricing ? pricing.badgeSpec : `฿${costPerPiece.toFixed(2)}`
     });
-    this.dsPackagingConfig = this.data.dsPackagingConfig;
+  });
 
-    // Selected recipe IDs
-    if (!this.drinkSalesSelectedRecipeIds) this.drinkSalesSelectedRecipeIds = new Set();
+  return deduped;
+}
 
-    // Render cup size config cards & cup count rows
-    this.renderDsCupSizeCards();
-    this.renderDsCupCountRows();
-    // Render inline recipe list
-    this.renderDsInlineRecipes();
-
-    // Bind calculate button
-    const btnCalc = document.getElementById('btnDrinkSalesCalculate');
-    if (btnCalc && !btnCalc._bound) {
-      btnCalc._bound = true;
-      btnCalc.addEventListener('click', () => this.calculateDrinkSalesProfit());
-    }
-
-    // Default save date to today
-    const saveDateInput = document.getElementById('drinkSalesSaveDate');
-    if (saveDateInput && !saveDateInput.value) {
-      saveDateInput.value = this.formatDate(new Date());
-    }
-
-    // Bind save log button
-    const btnSave = document.getElementById('btnSaveDrinkSalesLog');
-    if (btnSave && !btnSave._bound) {
-      btnSave._bound = true;
-      btnSave.addEventListener('click', () => this.saveDrinkSalesLog());
-    }
-
-    this.renderDrinkSalesHistory();
+// Resolve a saved expenseId to the latest matching packaging option (handles old depleted bill IDs after restock)
+resolveLatestDsPackagingOption(pkgOptions, expId) {
+  if (!expId) return null;
+  const direct = pkgOptions.find(o => String(o.id) === String(expId));
+  if (direct) return direct;
+  const oldExp = (this.data.expenses || []).find(e => e && String(e.id) === String(expId));
+  if (!oldExp) return null;
+  if (oldExp.stockItemId) {
+    const byStock = pkgOptions.find(o => o.stockItemId && String(o.stockItemId) === String(oldExp.stockItemId));
+    if (byStock) return byStock;
   }
+  const oldNorm = this.normalizeProductName(oldExp.title);
+  return pkgOptions.find(o => o.normTitle === oldNorm) || null;
+}
 
-  // ═══ Get PACKAGING expenses for dropdown options (latest per product only, excluding out-of-stock/no-alert) ═══
-  getDsPackagingOptions() {
-    const available = (this.data.expenses || [])
-      .filter(e => e && e.category === 'PACKAGING')
-      .filter(exp => this.isExpenseAvailableForSelection(exp));
-
-    // Sort newest first (by date desc, then id desc) so restocked/new bill wins over old depleted bill
-    const sorted = [...available].sort((a, b) => {
-      const dateCmp = String(b.date || '').localeCompare(String(a.date || ''));
-      if (dateCmp !== 0) return dateCmp;
-      return String(b.id || '').localeCompare(String(a.id || ''));
+// ═══ ตรวจสอบว่ารายจ่ายนี้มีสต๊อกพร้อมใช้งานหรือไม่ (ซ่อนเฉพาะกรณีที่สต๊อกหมด qty <= 0) ═══
+isExpenseAvailableForSelection(exp) {
+  if (!exp) return false;
+  const stockItems = this.data.stockItems || [];
+  const expTitleNorm = this.normalizeProductName(exp.title);
+  // หา stock item ที่ตรงกับ expense (ตรวจชื่อด้วยป้องกัน stockItemId เก่าที่เคยรวมผิด)
+  let stockItem = null;
+  if (exp.stockItemId) {
+    const byId = stockItems.find(s => s && String(s.id) === String(exp.stockItemId));
+    if (byId && (!expTitleNorm || this.normalizeProductName(byId.name) === expTitleNorm)) {
+      stockItem = byId;
+    }
+  }
+  if (!stockItem && exp.title) {
+    stockItem = stockItems.find(s => {
+      if (!s || !s.name) return false;
+      return this.normalizeProductName(s.name) === expTitleNorm;
     });
-
-    const seen = new Set();
-    const deduped = [];
-    sorted.forEach(exp => {
-      const key = exp.stockItemId ? `stk_${exp.stockItemId}` : `name_${this.normalizeProductName(exp.title)}`;
-      if (seen.has(key)) return;
-      seen.add(key);
-      const pricing = this.getExpenseUnitPricing(exp);
-      const costPerPiece = pricing ? pricing.costPerPiece : (Number(exp.amount) || 0);
-      deduped.push({
-        id: exp.id,
-        stockItemId: exp.stockItemId || null,
-        normTitle: this.normalizeProductName(exp.title),
-        title: exp.title || 'ไม่ระบุ',
-        costPerPiece,
-        pricingLabel: pricing ? pricing.badgeSpec : `฿${costPerPiece.toFixed(2)}`
-      });
-    });
-
-    return deduped;
   }
+  if (!stockItem) return true; // ไม่พบสต๊อก → แสดงให้เลือกได้ (ยังไม่ได้ซิงค์สต๊อก)
+  const qty = Number(stockItem.qty) || 0;
+  // ซ่อนเฉพาะถ้าหมดสต๊อก (qty <= 0)
+  return qty > 0;
+}
 
-  // Resolve a saved expenseId to the latest matching packaging option (handles old depleted bill IDs after restock)
-  resolveLatestDsPackagingOption(pkgOptions, expId) {
-    if (!expId) return null;
-    const direct = pkgOptions.find(o => String(o.id) === String(expId));
-    if (direct) return direct;
-    const oldExp = (this.data.expenses || []).find(e => e && String(e.id) === String(expId));
-    if (!oldExp) return null;
-    if (oldExp.stockItemId) {
-      const byStock = pkgOptions.find(o => o.stockItemId && String(o.stockItemId) === String(oldExp.stockItemId));
-      if (byStock) return byStock;
-    }
-    const oldNorm = this.normalizeProductName(oldExp.title);
-    return pkgOptions.find(o => o.normTitle === oldNorm) || null;
-  }
+// ═══ Render cup size config cards (packaging, ml per cup) ═══
+renderDsCupSizeCards() {
+  const container = document.getElementById('dsCupSizeCards');
+  if (!container) return;
+  const countBadge = document.getElementById('dsCupConfigCountBadge');
+  if (countBadge) countBadge.textContent = `${(this.dsCupSizes || []).length} ขนาด`;
+  const pkgOptions = this.getDsPackagingOptions();
 
-  // ═══ ตรวจสอบว่ารายจ่ายนี้มีสต๊อกพร้อมใช้งานหรือไม่ (ซ่อนเฉพาะกรณีที่สต๊อกหมด qty <= 0) ═══
-  isExpenseAvailableForSelection(exp) {
-    if (!exp) return false;
-    const stockItems = this.data.stockItems || [];
-    const expTitleNorm = this.normalizeProductName(exp.title);
-    // หา stock item ที่ตรงกับ expense (ตรวจชื่อด้วยป้องกัน stockItemId เก่าที่เคยรวมผิด)
-    let stockItem = null;
-    if (exp.stockItemId) {
-      const byId = stockItems.find(s => s && String(s.id) === String(exp.stockItemId));
-      if (byId && (!expTitleNorm || this.normalizeProductName(byId.name) === expTitleNorm)) {
-        stockItem = byId;
-      }
-    }
-    if (!stockItem && exp.title) {
-      stockItem = stockItems.find(s => {
-        if (!s || !s.name) return false;
-        return this.normalizeProductName(s.name) === expTitleNorm;
-      });
-    }
-    if (!stockItem) return true; // ไม่พบสต๊อก → แสดงให้เลือกได้ (ยังไม่ได้ซิงค์สต๊อก)
-    const qty = Number(stockItem.qty) || 0;
-    // ซ่อนเฉพาะถ้าหมดสต๊อก (qty <= 0)
-    return qty > 0;
-  }
+  const makePkgRow = (cupId, field, selectedId, iconName, label) => {
+    const resolved = this.resolveLatestDsPackagingOption(pkgOptions, selectedId);
+    const effectiveId = resolved ? resolved.id : selectedId;
+    const isOpen = this._openDsPkgPanel && this._openDsPkgPanel.cupId === cupId && this._openDsPkgPanel.field === field;
+    const selectedTitle = resolved ? resolved.title : '';
+    const selectedPrice = resolved ? resolved.pricingLabel : '';
 
-  // ═══ Render cup size config cards (packaging, ml per cup) ═══
-  renderDsCupSizeCards() {
-    const container = document.getElementById('dsCupSizeCards');
-    if (!container) return;
-    const countBadge = document.getElementById('dsCupConfigCountBadge');
-    if (countBadge) countBadge.textContent = `${(this.dsCupSizes || []).length} ขนาด`;
-    const pkgOptions = this.getDsPackagingOptions();
-
-    const makePkgRow = (cupId, field, selectedId, iconName, label) => {
-      const resolved = this.resolveLatestDsPackagingOption(pkgOptions, selectedId);
-      const effectiveId = resolved ? resolved.id : selectedId;
-      const isOpen = this._openDsPkgPanel && this._openDsPkgPanel.cupId === cupId && this._openDsPkgPanel.field === field;
-      const selectedTitle = resolved ? resolved.title : '';
-      const selectedPrice = resolved ? resolved.pricingLabel : '';
-
-      return `
+    return `
         <div class="ds-pkg-slot ${isOpen ? 'is-open' : ''}" data-cup-id="${cupId}" data-field="${field}">
           <button type="button" class="ds-pkg-slot-trigger" onclick="app.toggleDsPkgPanel('${cupId}', '${field}')">
             <div class="ds-pkg-slot-left">
@@ -13237,14 +13632,14 @@ class WaterFlowApp {
           ${isOpen ? this.renderDsPkgInlinePanel(cupId, field, effectiveId, label, pkgOptions) : ''}
         </div>
       `;
-    };
+  };
 
-    const cardsHtml = this.dsCupSizes.map(s => {
-      const cupId = String(s.id || s.oz);
-      const cfg = this.dsPackagingConfig[cupId] || { bundled: false, bundledExpId: '', cupExpId: '', lidExpId: '', strawExpId: '', mlPerCup: s.mlDefault };
-      const bundledChecked = cfg.bundled ? ' checked' : '';
-      const canDelete = this.dsCupSizes.length > 1;
-      return `
+  const cardsHtml = this.dsCupSizes.map(s => {
+    const cupId = String(s.id || s.oz);
+    const cfg = this.dsPackagingConfig[cupId] || { bundled: false, bundledExpId: '', cupExpId: '', lidExpId: '', strawExpId: '', mlPerCup: s.mlDefault };
+    const bundledChecked = cfg.bundled ? ' checked' : '';
+    const canDelete = this.dsCupSizes.length > 1;
+    return `
         <div class="ds-cup-config-card" data-cup-id="${cupId}">
           <div class="ds-cup-config-header">
             <div class="ds-cup-config-title-group">
@@ -13293,9 +13688,9 @@ class WaterFlowApp {
           <div class="ds-cup-pkg-cost" id="dsPkgCost${cupId}"></div>
         </div>
       `;
-    }).join('');
+  }).join('');
 
-    const addBarHtml = `
+  const addBarHtml = `
     <div class="ds-add-cup-bar">
       <div class="ds-add-cup-field">
         <label>ขนาด (oz)</label>
@@ -13319,92 +13714,92 @@ class WaterFlowApp {
     </div>
   `;
 
-    container.innerHTML = cardsHtml + addBarHtml;
+  container.innerHTML = cardsHtml + addBarHtml;
 
-    // Bind events
-    container.querySelectorAll('.ds-cfg-label-input').forEach(inp => {
-      inp.addEventListener('input', (e) => {
-        const cid = e.target.dataset.cupId;
-        const cupObj = this.dsCupSizes.find(c => String(c.id || c.oz) === String(cid));
-        if (cupObj) cupObj.label = e.target.value;
-        const rowLabel = document.getElementById(`dsCupRowLabel${cid}`);
-        if (rowLabel) {
-          const lbl = (e.target.value || '').trim();
-          rowLabel.textContent = lbl ? `(${lbl})` : '';
-        }
-        this.saveData();
-      });
+  // Bind events
+  container.querySelectorAll('.ds-cfg-label-input').forEach(inp => {
+    inp.addEventListener('input', (e) => {
+      const cid = e.target.dataset.cupId;
+      const cupObj = this.dsCupSizes.find(c => String(c.id || c.oz) === String(cid));
+      if (cupObj) cupObj.label = e.target.value;
+      const rowLabel = document.getElementById(`dsCupRowLabel${cid}`);
+      if (rowLabel) {
+        const lbl = (e.target.value || '').trim();
+        rowLabel.textContent = lbl ? `(${lbl})` : '';
+      }
+      this.saveData();
     });
-    container.querySelectorAll('.ds-cfg-price-input').forEach(inp => {
-      inp.addEventListener('input', (e) => {
-        const cid = e.target.dataset.cupId;
-        const val = parseFloat(e.target.value) || 0;
-        const cupObj = this.dsCupSizes.find(c => String(c.id || c.oz) === String(cid));
-        if (cupObj) cupObj.priceDefault = val;
-        const step2Price = document.getElementById(`dsCupPrice${cid}`);
-        if (step2Price) step2Price.value = val;
-        this.saveData();
-        this.calculateDrinkSalesCups();
-      });
+  });
+  container.querySelectorAll('.ds-cfg-price-input').forEach(inp => {
+    inp.addEventListener('input', (e) => {
+      const cid = e.target.dataset.cupId;
+      const val = parseFloat(e.target.value) || 0;
+      const cupObj = this.dsCupSizes.find(c => String(c.id || c.oz) === String(cid));
+      if (cupObj) cupObj.priceDefault = val;
+      const step2Price = document.getElementById(`dsCupPrice${cid}`);
+      if (step2Price) step2Price.value = val;
+      this.saveData();
+      this.calculateDrinkSalesCups();
     });
-    container.querySelectorAll('.ds-ml-input').forEach(inp => {
-      inp.addEventListener('input', (e) => {
-        const cid = e.target.dataset.cupId;
-        this.dsPackagingConfig[cid].mlPerCup = parseFloat(e.target.value) || 0;
-        this.saveData();
-        this.updateDsPkgCostDisplay(cid);
-      });
+  });
+  container.querySelectorAll('.ds-ml-input').forEach(inp => {
+    inp.addEventListener('input', (e) => {
+      const cid = e.target.dataset.cupId;
+      this.dsPackagingConfig[cid].mlPerCup = parseFloat(e.target.value) || 0;
+      this.saveData();
+      this.updateDsPkgCostDisplay(cid);
     });
-    container.querySelectorAll('.ds-bundled-cb').forEach(cb => {
-      cb.addEventListener('change', (e) => {
-        const cid = e.target.dataset.cupId;
-        this.dsPackagingConfig[cid].bundled = e.target.checked;
-        this.saveData();
-        this.renderDsCupSizeCards();
-      });
+  });
+  container.querySelectorAll('.ds-bundled-cb').forEach(cb => {
+    cb.addEventListener('change', (e) => {
+      const cid = e.target.dataset.cupId;
+      this.dsPackagingConfig[cid].bundled = e.target.checked;
+      this.saveData();
+      this.renderDsCupSizeCards();
     });
-    container.querySelectorAll('.ds-pkg-select').forEach(sel => {
-      sel.addEventListener('change', (e) => {
-        const cid = e.target.dataset.cupId;
-        const field = e.target.dataset.field;
-        this.dsPackagingConfig[cid][field] = e.target.value;
-        this.saveData();
-        this.updateDsPkgCostDisplay(cid);
-      });
+  });
+  container.querySelectorAll('.ds-pkg-select').forEach(sel => {
+    sel.addEventListener('change', (e) => {
+      const cid = e.target.dataset.cupId;
+      const field = e.target.dataset.field;
+      this.dsPackagingConfig[cid][field] = e.target.value;
+      this.saveData();
+      this.updateDsPkgCostDisplay(cid);
     });
+  });
 
-    // Show cost per cup for each size
-    this.dsCupSizes.forEach(s => this.updateDsPkgCostDisplay(String(s.id || s.oz)));
-    this.refreshLucide();
+  // Show cost per cup for each size
+  this.dsCupSizes.forEach(s => this.updateDsPkgCostDisplay(String(s.id || s.oz)));
+  this.refreshLucide();
+}
+
+getDsPkgKeywordsForField(field) {
+  if (field === 'cupExpId') return ['แก้ว'];
+  if (field === 'lidExpId') return ['ฝา'];
+  if (field === 'strawExpId') return ['หลอด'];
+  return [];
+}
+
+renderDsPkgInlinePanel(cupId, field, selectedId, label, pkgOptions = null) {
+  const options = pkgOptions || this.getDsPackagingOptions();
+  const state = this._openDsPkgPanel || {};
+  const searchQuery = (state.query || '').trim().toLowerCase();
+  const keywords = this.getDsPkgKeywordsForField(field);
+  const keywordMatched = keywords.length > 0
+    ? options.filter(o => keywords.some(kw => String(o.title || '').toLowerCase().includes(kw)))
+    : options;
+  const canSmartFilter = keywords.length > 0 && keywordMatched.length > 0 && keywordMatched.length < options.length;
+  const useSmartFilter = canSmartFilter && !state.showAll;
+
+  let filtered = useSmartFilter ? keywordMatched : options;
+  if (searchQuery) {
+    filtered = options.filter(o => String(o.title || '').toLowerCase().includes(searchQuery));
   }
 
-  getDsPkgKeywordsForField(field) {
-    if (field === 'cupExpId') return ['แก้ว'];
-    if (field === 'lidExpId') return ['ฝา'];
-    if (field === 'strawExpId') return ['หลอด'];
-    return [];
-  }
-
-  renderDsPkgInlinePanel(cupId, field, selectedId, label, pkgOptions = null) {
-    const options = pkgOptions || this.getDsPackagingOptions();
-    const state = this._openDsPkgPanel || {};
-    const searchQuery = (state.query || '').trim().toLowerCase();
-    const keywords = this.getDsPkgKeywordsForField(field);
-    const keywordMatched = keywords.length > 0
-      ? options.filter(o => keywords.some(kw => String(o.title || '').toLowerCase().includes(kw)))
-      : options;
-    const canSmartFilter = keywords.length > 0 && keywordMatched.length > 0 && keywordMatched.length < options.length;
-    const useSmartFilter = canSmartFilter && !state.showAll;
-
-    let filtered = useSmartFilter ? keywordMatched : options;
-    if (searchQuery) {
-      filtered = options.filter(o => String(o.title || '').toLowerCase().includes(searchQuery));
-    }
-
-    const optionCards = filtered.length > 0
-      ? filtered.map(o => {
-          const isSelected = String(o.id) === String(selectedId);
-          return `
+  const optionCards = filtered.length > 0
+    ? filtered.map(o => {
+      const isSelected = String(o.id) === String(selectedId);
+      return `
             <button type="button"
               class="ds-pkg-option-card ${isSelected ? 'is-selected' : ''}"
               onclick="app.selectDsPackagingOption('${cupId}', '${field}', '${String(o.id).replace(/'/g, "\\'")}')">
@@ -13415,10 +13810,10 @@ class WaterFlowApp {
               </span>
             </button>
           `;
-        }).join('')
-      : `<div class="ds-pkg-empty-msg">ไม่พบบรรจุภัณฑ์ที่ตรงกับคำค้นหา</div>`;
+    }).join('')
+    : `<div class="ds-pkg-empty-msg">ไม่พบบรรจุภัณฑ์ที่ตรงกับคำค้นหา</div>`;
 
-    return `
+  return `
       <div class="ds-pkg-inline-panel">
         <div class="ds-pkg-panel-toolbar">
           <div class="ds-pkg-panel-search-wrap">
@@ -13446,40 +13841,40 @@ class WaterFlowApp {
         </div>
       </div>
     `;
-  }
+}
 
-  toggleDsPkgPanel(cupId, field) {
-    const isSame = this._openDsPkgPanel && this._openDsPkgPanel.cupId === cupId && this._openDsPkgPanel.field === field;
-    this._openDsPkgPanel = isSame ? null : { cupId, field, query: '', showAll: false };
-    this.renderDsCupSizeCards();
-  }
+toggleDsPkgPanel(cupId, field) {
+  const isSame = this._openDsPkgPanel && this._openDsPkgPanel.cupId === cupId && this._openDsPkgPanel.field === field;
+  this._openDsPkgPanel = isSame ? null : { cupId, field, query: '', showAll: false };
+  this.renderDsCupSizeCards();
+}
 
-  onDsPkgPanelSearch(val) {
-    if (!this._openDsPkgPanel) return;
-    this._openDsPkgPanel.query = val;
-    const { cupId, field } = this._openDsPkgPanel;
-    const slot = document.querySelector(`.ds-pkg-slot[data-cup-id="${cupId}"][data-field="${field}"]`);
-    const listEl = slot?.querySelector('.ds-pkg-option-list');
-    if (!listEl) return;
-    const cfg = this.dsPackagingConfig[cupId] || {};
-    const options = this.getDsPackagingOptions();
-    const resolved = this.resolveLatestDsPackagingOption(options, cfg[field]);
-    const selectedId = resolved ? resolved.id : (cfg[field] || '');
-    const searchQuery = (val || '').trim().toLowerCase();
-    const keywords = this.getDsPkgKeywordsForField(field);
-    const keywordMatched = keywords.length > 0
-      ? options.filter(o => keywords.some(kw => String(o.title || '').toLowerCase().includes(kw)))
-      : options;
-    const canSmartFilter = keywords.length > 0 && keywordMatched.length > 0 && keywordMatched.length < options.length;
-    const useSmartFilter = canSmartFilter && !this._openDsPkgPanel.showAll;
-    let filtered = useSmartFilter ? keywordMatched : options;
-    if (searchQuery) {
-      filtered = options.filter(o => String(o.title || '').toLowerCase().includes(searchQuery));
-    }
-    listEl.innerHTML = filtered.length > 0
-      ? filtered.map(o => {
-          const isSelected = String(o.id) === String(selectedId);
-          return `
+onDsPkgPanelSearch(val) {
+  if (!this._openDsPkgPanel) return;
+  this._openDsPkgPanel.query = val;
+  const { cupId, field } = this._openDsPkgPanel;
+  const slot = document.querySelector(`.ds-pkg-slot[data-cup-id="${cupId}"][data-field="${field}"]`);
+  const listEl = slot?.querySelector('.ds-pkg-option-list');
+  if (!listEl) return;
+  const cfg = this.dsPackagingConfig[cupId] || {};
+  const options = this.getDsPackagingOptions();
+  const resolved = this.resolveLatestDsPackagingOption(options, cfg[field]);
+  const selectedId = resolved ? resolved.id : (cfg[field] || '');
+  const searchQuery = (val || '').trim().toLowerCase();
+  const keywords = this.getDsPkgKeywordsForField(field);
+  const keywordMatched = keywords.length > 0
+    ? options.filter(o => keywords.some(kw => String(o.title || '').toLowerCase().includes(kw)))
+    : options;
+  const canSmartFilter = keywords.length > 0 && keywordMatched.length > 0 && keywordMatched.length < options.length;
+  const useSmartFilter = canSmartFilter && !this._openDsPkgPanel.showAll;
+  let filtered = useSmartFilter ? keywordMatched : options;
+  if (searchQuery) {
+    filtered = options.filter(o => String(o.title || '').toLowerCase().includes(searchQuery));
+  }
+  listEl.innerHTML = filtered.length > 0
+    ? filtered.map(o => {
+      const isSelected = String(o.id) === String(selectedId);
+      return `
             <button type="button"
               class="ds-pkg-option-card ${isSelected ? 'is-selected' : ''}"
               onclick="app.selectDsPackagingOption('${cupId}', '${field}', '${String(o.id).replace(/'/g, "\\'")}')">
@@ -13490,86 +13885,86 @@ class WaterFlowApp {
               </span>
             </button>
           `;
-        }).join('')
-      : `<div class="ds-pkg-empty-msg">ไม่พบบรรจุภัณฑ์ที่ตรงกับคำค้นหา</div>`;
-  }
+    }).join('')
+    : `<div class="ds-pkg-empty-msg">ไม่พบบรรจุภัณฑ์ที่ตรงกับคำค้นหา</div>`;
+}
 
-  toggleDsPkgPanelShowAll() {
-    if (!this._openDsPkgPanel) return;
-    this._openDsPkgPanel.showAll = !this._openDsPkgPanel.showAll;
-    this.renderDsCupSizeCards();
-  }
+toggleDsPkgPanelShowAll() {
+  if (!this._openDsPkgPanel) return;
+  this._openDsPkgPanel.showAll = !this._openDsPkgPanel.showAll;
+  this.renderDsCupSizeCards();
+}
 
-  selectDsPackagingOption(cupId, field, optionId) {
-    if (!this.dsPackagingConfig[cupId]) {
-      this.dsPackagingConfig[cupId] = { bundled: false, bundledExpId: '', cupExpId: '', lidExpId: '', strawExpId: '', mlPerCup: 250 };
-    }
-    this.dsPackagingConfig[cupId][field] = optionId;
-    this._openDsPkgPanel = null;
-    this.saveData();
-    this.renderDsCupSizeCards();
+selectDsPackagingOption(cupId, field, optionId) {
+  if (!this.dsPackagingConfig[cupId]) {
+    this.dsPackagingConfig[cupId] = { bundled: false, bundledExpId: '', cupExpId: '', lidExpId: '', strawExpId: '', mlPerCup: 250 };
   }
+  this.dsPackagingConfig[cupId][field] = optionId;
+  this._openDsPkgPanel = null;
+  this.saveData();
+  this.renderDsCupSizeCards();
+}
 
-  addDsCupSize() {
-    const oz = parseFloat(document.getElementById('dsNewCupOz')?.value);
-    const label = (document.getElementById('dsNewCupLabel')?.value || '').trim();
-    const price = parseFloat(document.getElementById('dsNewCupPrice')?.value);
-    const ml = parseFloat(document.getElementById('dsNewCupMl')?.value);
-    if (!oz || oz <= 0) {
-      this.showToast('กรุณาระบุขนาดแก้ว (oz)', 'warning');
-      return;
-    }
-    const newId = 'cup_' + Date.now() + Math.random().toString(36).substring(2, 5);
-    const sameOzCount = this.dsCupSizes.filter(s => Number(s.oz) === oz).length;
-    const effectiveLabel = label || (sameOzCount > 0 ? `แบบที่ ${sameOzCount + 1}` : '');
-    const newSize = {
-      id: newId,
-      oz,
-      label: effectiveLabel,
-      mlDefault: (!isNaN(ml) && ml >= 0) ? ml : Math.round(oz * 15),
-      priceDefault: (!isNaN(price) && price >= 0) ? price : 10
-    };
-    this.dsCupSizes.push(newSize);
-    this.dsCupSizes.sort((a, b) => Number(a.oz) - Number(b.oz));
-    this.dsPackagingConfig[newId] = { bundled: false, bundledExpId: '', cupExpId: '', lidExpId: '', strawExpId: '', mlPerCup: newSize.mlDefault };
-    this.saveData();
-    this.renderDsCupSizeCards();
-    this.renderDsCupCountRows();
-    this.showToast(`เพิ่มแก้ว ${oz} oz${effectiveLabel ? ` (${effectiveLabel})` : ''} เรียบร้อยแล้ว`, 'success');
+addDsCupSize() {
+  const oz = parseFloat(document.getElementById('dsNewCupOz')?.value);
+  const label = (document.getElementById('dsNewCupLabel')?.value || '').trim();
+  const price = parseFloat(document.getElementById('dsNewCupPrice')?.value);
+  const ml = parseFloat(document.getElementById('dsNewCupMl')?.value);
+  if (!oz || oz <= 0) {
+    this.showToast('กรุณาระบุขนาดแก้ว (oz)', 'warning');
+    return;
   }
+  const newId = 'cup_' + Date.now() + Math.random().toString(36).substring(2, 5);
+  const sameOzCount = this.dsCupSizes.filter(s => Number(s.oz) === oz).length;
+  const effectiveLabel = label || (sameOzCount > 0 ? `แบบที่ ${sameOzCount + 1}` : '');
+  const newSize = {
+    id: newId,
+    oz,
+    label: effectiveLabel,
+    mlDefault: (!isNaN(ml) && ml >= 0) ? ml : Math.round(oz * 15),
+    priceDefault: (!isNaN(price) && price >= 0) ? price : 10
+  };
+  this.dsCupSizes.push(newSize);
+  this.dsCupSizes.sort((a, b) => Number(a.oz) - Number(b.oz));
+  this.dsPackagingConfig[newId] = { bundled: false, bundledExpId: '', cupExpId: '', lidExpId: '', strawExpId: '', mlPerCup: newSize.mlDefault };
+  this.saveData();
+  this.renderDsCupSizeCards();
+  this.renderDsCupCountRows();
+  this.showToast(`เพิ่มแก้ว ${oz} oz${effectiveLabel ? ` (${effectiveLabel})` : ''} เรียบร้อยแล้ว`, 'success');
+}
 
   async removeDsCupSize(cupId) {
-    if (this.dsCupSizes.length <= 1) return;
-    const target = this.dsCupSizes.find(s => String(s.id || s.oz) === String(cupId));
-    const desc = target ? `${target.oz} oz${target.label ? ` (${target.label})` : ''}` : cupId;
-    if (!(await this.showConfirm({ message: `ต้องการลบแก้ว ${desc} ออกจากรายการหรือไม่?` }))) return;
-    this.data.dsCupSizes = this.dsCupSizes.filter(s => String(s.id || s.oz) !== String(cupId));
-    this.dsCupSizes = this.data.dsCupSizes;
-    this.saveData();
-    this.renderDsCupSizeCards();
-    this.renderDsCupCountRows();
-    this.calculateDrinkSalesCups();
-  }
+  if (this.dsCupSizes.length <= 1) return;
+  const target = this.dsCupSizes.find(s => String(s.id || s.oz) === String(cupId));
+  const desc = target ? `${target.oz} oz${target.label ? ` (${target.label})` : ''}` : cupId;
+  if (!(await this.showConfirm({ message: `ต้องการลบแก้ว ${desc} ออกจากรายการหรือไม่?` }))) return;
+  this.data.dsCupSizes = this.dsCupSizes.filter(s => String(s.id || s.oz) !== String(cupId));
+  this.dsCupSizes = this.data.dsCupSizes;
+  this.saveData();
+  this.renderDsCupSizeCards();
+  this.renderDsCupCountRows();
+  this.calculateDrinkSalesCups();
+}
 
-  renderDsCupCountRows() {
-    const tbody = document.getElementById('dsCupCountTbody');
-    if (!tbody) return;
+renderDsCupCountRows() {
+  const tbody = document.getElementById('dsCupCountTbody');
+  if (!tbody) return;
 
-    // Preserve current before/after values while re-rendering
-    const prevValues = {};
-    (this.dsCupSizes || []).forEach(s => {
-      const cid = String(s.id || s.oz);
-      const bEl = document.getElementById(`dsCupBefore${cid}`);
-      const aEl = document.getElementById(`dsCupAfter${cid}`);
-      if (bEl || aEl) {
-        prevValues[cid] = { before: bEl?.value || '', after: aEl?.value || '' };
-      }
-    });
+  // Preserve current before/after values while re-rendering
+  const prevValues = {};
+  (this.dsCupSizes || []).forEach(s => {
+    const cid = String(s.id || s.oz);
+    const bEl = document.getElementById(`dsCupBefore${cid}`);
+    const aEl = document.getElementById(`dsCupAfter${cid}`);
+    if (bEl || aEl) {
+      prevValues[cid] = { before: bEl?.value || '', after: aEl?.value || '' };
+    }
+  });
 
-    tbody.innerHTML = (this.dsCupSizes || []).map(s => {
-      const cid = String(s.id || s.oz);
-      const prev = prevValues[cid] || { before: '', after: '' };
-      return `
+  tbody.innerHTML = (this.dsCupSizes || []).map(s => {
+    const cid = String(s.id || s.oz);
+    const prev = prevValues[cid] || { before: '', after: '' };
+    return `
       <div class="ds-cup-count-card">
         <div class="ds-cup-count-top">
           <div class="ds-cup-count-title">
@@ -13600,84 +13995,84 @@ class WaterFlowApp {
         </div>
       </div>
     `;
-    }).join('');
+  }).join('');
 
-    tbody.querySelectorAll('.drink-sales-cup-before, .drink-sales-cup-after').forEach(input => {
-      input.addEventListener('input', () => this.calculateDrinkSalesCups());
+  tbody.querySelectorAll('.drink-sales-cup-before, .drink-sales-cup-after').forEach(input => {
+    input.addEventListener('input', () => this.calculateDrinkSalesCups());
+  });
+  tbody.querySelectorAll('.drink-sales-cup-price').forEach(input => {
+    input.addEventListener('input', (e) => {
+      const cid = e.target.dataset.cupId;
+      const val = parseFloat(e.target.value) || 0;
+      const cupObj = (this.dsCupSizes || []).find(c => String(c.id || c.oz) === String(cid));
+      if (cupObj) cupObj.priceDefault = val;
+      const cfgPrice = document.querySelector(`.ds-cfg-price-input[data-cup-id="${cid}"]`);
+      if (cfgPrice) cfgPrice.value = val;
+      this.saveData();
+      this.calculateDrinkSalesCups();
     });
-    tbody.querySelectorAll('.drink-sales-cup-price').forEach(input => {
-      input.addEventListener('input', (e) => {
-        const cid = e.target.dataset.cupId;
-        const val = parseFloat(e.target.value) || 0;
-        const cupObj = (this.dsCupSizes || []).find(c => String(c.id || c.oz) === String(cid));
-        if (cupObj) cupObj.priceDefault = val;
-        const cfgPrice = document.querySelector(`.ds-cfg-price-input[data-cup-id="${cid}"]`);
-        if (cfgPrice) cfgPrice.value = val;
-        this.saveData();
-        this.calculateDrinkSalesCups();
-      });
-    });
+  });
 
-    this.calculateDrinkSalesCups();
+  this.calculateDrinkSalesCups();
+}
+
+// ═══ Calculate & display packaging cost per cup for a size ═══
+getDsPackagingCostPerCup(sizeOz) {
+  const cfg = this.dsPackagingConfig[sizeOz];
+  if (!cfg) return 0;
+  const pkgOptions = this.getDsPackagingOptions();
+  const findCost = (expId) => {
+    const opt = this.resolveLatestDsPackagingOption(pkgOptions, expId);
+    return opt ? opt.costPerPiece : 0;
+  };
+  if (cfg.bundled) {
+    return findCost(cfg.bundledExpId);
+  } else {
+    return findCost(cfg.cupExpId) + findCost(cfg.lidExpId) + findCost(cfg.strawExpId);
+  }
+}
+
+updateDsPkgCostDisplay(sizeOz) {
+  const el = document.getElementById(`dsPkgCost${sizeOz}`);
+  if (!el) return;
+  const cost = this.getDsPackagingCostPerCup(sizeOz);
+  const cfg = this.dsPackagingConfig[sizeOz];
+  if (cost > 0) {
+    el.innerHTML = `บรรจุภัณฑ์ <strong class="text-danger">฿${cost.toFixed(2)}</strong>/แก้ว · น้ำ <strong>${cfg.mlPerCup} ml</strong>`;
+  } else {
+    el.innerHTML = `<span class="text-muted">ยังไม่เลือกบรรจุภัณฑ์</span> · น้ำ <strong>${cfg.mlPerCup} ml</strong>`;
+  }
+}
+
+// ═══ Render inline clickable recipe cards ═══
+renderDsInlineRecipes() {
+  const container = document.getElementById('dsRecipeInlineList');
+  if (!container) return;
+
+  const selectedBadge = document.getElementById('dsSelectedRecipeBadge');
+  const selectedCount = this.drinkSalesSelectedRecipeIds ? this.drinkSalesSelectedRecipeIds.size : 0;
+  if (selectedBadge) {
+    selectedBadge.textContent = selectedCount > 0 ? `เลือกแล้ว ${selectedCount} สูตร` : 'เลือกได้หลายสูตร';
+    selectedBadge.classList.toggle('is-primary', selectedCount > 0);
   }
 
-  // ═══ Calculate & display packaging cost per cup for a size ═══
-  getDsPackagingCostPerCup(sizeOz) {
-    const cfg = this.dsPackagingConfig[sizeOz];
-    if (!cfg) return 0;
-    const pkgOptions = this.getDsPackagingOptions();
-    const findCost = (expId) => {
-      const opt = this.resolveLatestDsPackagingOption(pkgOptions, expId);
-      return opt ? opt.costPerPiece : 0;
-    };
-    if (cfg.bundled) {
-      return findCost(cfg.bundledExpId);
-    } else {
-      return findCost(cfg.cupExpId) + findCost(cfg.lidExpId) + findCost(cfg.strawExpId);
-    }
+  const recipes = (this.data.recipes || []).filter(r => {
+    const mode = r.mode || (r.yieldCups === 1 && (!r.jarLiters || r.jarLiters <= 0.5) ? 'cup' : 'jar');
+    return mode !== 'cup';
+  });
+
+  if (recipes.length === 0) {
+    container.innerHTML = '<div class="ds-empty-inline">ยังไม่มีสูตรน้ำประเภทโหล/ถัง กรุณาเพิ่มสูตรในหน้า "สูตรชงน้ำ"</div>';
+    return;
   }
 
-  updateDsPkgCostDisplay(sizeOz) {
-    const el = document.getElementById(`dsPkgCost${sizeOz}`);
-    if (!el) return;
-    const cost = this.getDsPackagingCostPerCup(sizeOz);
-    const cfg = this.dsPackagingConfig[sizeOz];
-    if (cost > 0) {
-      el.innerHTML = `บรรจุภัณฑ์ <strong class="text-danger">฿${cost.toFixed(2)}</strong>/แก้ว · น้ำ <strong>${cfg.mlPerCup} ml</strong>`;
-    } else {
-      el.innerHTML = `<span class="text-muted">ยังไม่เลือกบรรจุภัณฑ์</span> · น้ำ <strong>${cfg.mlPerCup} ml</strong>`;
-    }
-  }
-
-  // ═══ Render inline clickable recipe cards ═══
-  renderDsInlineRecipes() {
-    const container = document.getElementById('dsRecipeInlineList');
-    if (!container) return;
-
-    const selectedBadge = document.getElementById('dsSelectedRecipeBadge');
-    const selectedCount = this.drinkSalesSelectedRecipeIds ? this.drinkSalesSelectedRecipeIds.size : 0;
-    if (selectedBadge) {
-      selectedBadge.textContent = selectedCount > 0 ? `เลือกแล้ว ${selectedCount} สูตร` : 'เลือกได้หลายสูตร';
-      selectedBadge.classList.toggle('is-primary', selectedCount > 0);
-    }
-
-    const recipes = (this.data.recipes || []).filter(r => {
-      const mode = r.mode || (r.yieldCups === 1 && (!r.jarLiters || r.jarLiters <= 0.5) ? 'cup' : 'jar');
-      return mode !== 'cup';
-    });
-
-    if (recipes.length === 0) {
-      container.innerHTML = '<div class="ds-empty-inline">ยังไม่มีสูตรน้ำประเภทโหล/ถัง กรุณาเพิ่มสูตรในหน้า "สูตรชงน้ำ"</div>';
-      return;
-    }
-
-    container.innerHTML = recipes.map(recipe => {
-      const jarCost = this.calculateRecipeJarCost(recipe);
-      const unitCost = this.calculateRecipeUnitCost(recipe);
-      const jarL = parseFloat(recipe.jarLiters) || 5;
-      const isSelected = this.drinkSalesSelectedRecipeIds && this.drinkSalesSelectedRecipeIds.has(String(recipe.id));
-      const selectedClass = isSelected ? ' ds-recipe-card-selected' : '';
-      return `
+  container.innerHTML = recipes.map(recipe => {
+    const jarCost = this.calculateRecipeJarCost(recipe);
+    const unitCost = this.calculateRecipeUnitCost(recipe);
+    const jarL = parseFloat(recipe.jarLiters) || 5;
+    const isSelected = this.drinkSalesSelectedRecipeIds && this.drinkSalesSelectedRecipeIds.has(String(recipe.id));
+    const selectedClass = isSelected ? ' ds-recipe-card-selected' : '';
+    return `
         <button type="button" class="ds-recipe-card${selectedClass}" data-recipe-id="${recipe.id}" onclick="app.toggleDsRecipe('${recipe.id}')">
           <span class="ds-recipe-card-check">
             <i data-lucide="${isSelected ? 'check-circle-2' : 'circle'}"></i>
@@ -13690,177 +14085,177 @@ class WaterFlowApp {
           </div>
         </button>
       `;
-    }).join('');
-    this.refreshLucide();
+  }).join('');
+  this.refreshLucide();
+}
+
+toggleDsRecipe(recipeId) {
+  if (!this.drinkSalesSelectedRecipeIds) this.drinkSalesSelectedRecipeIds = new Set();
+  const rid = String(recipeId);
+  if (this.drinkSalesSelectedRecipeIds.has(rid)) {
+    this.drinkSalesSelectedRecipeIds.delete(rid);
+  } else {
+    this.drinkSalesSelectedRecipeIds.add(rid);
+  }
+  this.renderDsInlineRecipes();
+}
+
+// ═══ Calculate cups sold (dynamic from configured cup sizes/variants) ═══
+calculateDrinkSalesCups() {
+  let totalSold = 0;
+  let totalRevenue = 0;
+  const cupData = {};
+
+  (this.dsCupSizes || []).forEach(s => {
+    const cid = String(s.id || s.oz);
+    const before = parseInt(document.getElementById(`dsCupBefore${cid}`)?.value) || 0;
+    const after = parseInt(document.getElementById(`dsCupAfter${cid}`)?.value) || 0;
+    const sold = Math.max(0, before - after);
+    const price = parseFloat(document.getElementById(`dsCupPrice${cid}`)?.value) || 0;
+    const soldEl = document.getElementById(`dsCupSold${cid}`);
+    if (soldEl) soldEl.textContent = `${sold} แก้ว`;
+
+    const rev = sold * price;
+    const revEl = document.getElementById(`dsCupRev${cid}`);
+    if (revEl) revEl.textContent = `฿${rev.toFixed(0)}`;
+
+    totalSold += sold;
+    totalRevenue += rev;
+    cupData[cid] = { id: cid, oz: s.oz, label: s.label || '', size: `${s.oz} oz`, price, before, after, sold, revenue: rev };
+  });
+
+  const totalSoldEl = document.getElementById('dsTotalCupsSold');
+  const totalRevEl = document.getElementById('dsTotalRevenue');
+  if (totalSoldEl) totalSoldEl.textContent = `${totalSold} แก้ว`;
+  if (totalRevEl) totalRevEl.textContent = `฿${totalRevenue.toFixed(0)}`;
+
+  this.drinkSalesData = { totalSold, totalRevenue, cupData };
+}
+
+// ═══ MAIN: Calculate drink sales profit ═══
+calculateDrinkSalesProfit() {
+  // Recalculate cups first
+  this.calculateDrinkSalesCups();
+
+  if (!this.drinkSalesData || this.drinkSalesData.totalSold === 0) {
+    this.showToast('กรุณากรอกจำนวนแก้วก่อน-หลังขายก่อน', 'error');
+    return;
+  }
+  if (!this.drinkSalesSelectedRecipeIds || this.drinkSalesSelectedRecipeIds.size === 0) {
+    this.showToast('กรุณาเลือกสูตรน้ำอย่างน้อย 1 สูตร', 'error');
+    return;
   }
 
-  toggleDsRecipe(recipeId) {
-    if (!this.drinkSalesSelectedRecipeIds) this.drinkSalesSelectedRecipeIds = new Set();
-    const rid = String(recipeId);
-    if (this.drinkSalesSelectedRecipeIds.has(rid)) {
-      this.drinkSalesSelectedRecipeIds.delete(rid);
-    } else {
-      this.drinkSalesSelectedRecipeIds.add(rid);
-    }
-    this.renderDsInlineRecipes();
-  }
+  const cupData = this.drinkSalesData.cupData || {};
+  const totalSold = this.drinkSalesData.totalSold;
+  const totalRevenue = this.drinkSalesData.totalRevenue;
 
-  // ═══ Calculate cups sold (dynamic from configured cup sizes/variants) ═══
-  calculateDrinkSalesCups() {
-    let totalSold = 0;
-    let totalRevenue = 0;
-    const cupData = {};
+  // ─── Get selected recipes ───
+  const selectedRecipes = (this.data.recipes || []).filter(r => this.drinkSalesSelectedRecipeIds.has(String(r.id)));
 
-    (this.dsCupSizes || []).forEach(s => {
-      const cid = String(s.id || s.oz);
-      const before = parseInt(document.getElementById(`dsCupBefore${cid}`)?.value) || 0;
-      const after = parseInt(document.getElementById(`dsCupAfter${cid}`)?.value) || 0;
-      const sold = Math.max(0, before - after);
-      const price = parseFloat(document.getElementById(`dsCupPrice${cid}`)?.value) || 0;
-      const soldEl = document.getElementById(`dsCupSold${cid}`);
-      if (soldEl) soldEl.textContent = `${sold} แก้ว`;
+  // ─── Average water cost per ml across selected recipes ───
+  // Each recipe: cost per jar / jar liters in ml = cost per ml
+  let totalCostPerMl = 0;
+  const recipeDetails = selectedRecipes.map(recipe => {
+    const jarCost = this.calculateRecipeJarCost(recipe);
+    const jarLiters = parseFloat(recipe.jarLiters) || 5;
+    const jarMl = jarLiters * 1000;
+    const costPerMl = jarMl > 0 ? (jarCost / jarMl) : 0;
+    const yieldCups = parseInt(recipe.yieldCups) || 24;
+    totalCostPerMl += costPerMl;
+    return { id: recipe.id, name: recipe.name, jarCost, jarLiters, jarMl, costPerMl, yieldCups };
+  });
+  const avgCostPerMl = recipeDetails.length > 0 ? (totalCostPerMl / recipeDetails.length) : 0;
 
-      const rev = sold * price;
-      const revEl = document.getElementById(`dsCupRev${cid}`);
-      if (revEl) revEl.textContent = `฿${rev.toFixed(0)}`;
+  // ─── Total water needed by cups sold ───
+  let totalWaterNeededMl = 0;
+  const perSizeBreakdown = (this.dsCupSizes || []).map(s => {
+    const cid = String(s.id || s.oz);
+    const sizeOz = Number(s.oz);
+    const label = s.label || '';
+    const cfg = this.dsPackagingConfig[cid] || {};
+    const mlPerCup = cfg.mlPerCup || 0;
+    const sold = cupData[cid]?.sold || 0;
+    const price = cupData[cid]?.price || 0;
+    const revenue = sold * price;
 
-      totalSold += sold;
-      totalRevenue += rev;
-      cupData[cid] = { id: cid, oz: s.oz, label: s.label || '', size: `${s.oz} oz`, price, before, after, sold, revenue: rev };
-    });
+    // Water cost per cup
+    const waterCostPerCup = avgCostPerMl * mlPerCup;
 
-    const totalSoldEl = document.getElementById('dsTotalCupsSold');
-    const totalRevEl = document.getElementById('dsTotalRevenue');
-    if (totalSoldEl) totalSoldEl.textContent = `${totalSold} แก้ว`;
-    if (totalRevEl) totalRevEl.textContent = `฿${totalRevenue.toFixed(0)}`;
+    // Packaging cost per cup
+    const pkgCostPerCup = this.getDsPackagingCostPerCup(cid);
 
-    this.drinkSalesData = { totalSold, totalRevenue, cupData };
-  }
+    // Total cost per cup
+    const totalCostPerCup = waterCostPerCup + pkgCostPerCup;
 
-  // ═══ MAIN: Calculate drink sales profit ═══
-  calculateDrinkSalesProfit() {
-    // Recalculate cups first
-    this.calculateDrinkSalesCups();
+    // Totals for this size
+    const totalWaterCost = waterCostPerCup * sold;
+    const totalPkgCost = pkgCostPerCup * sold;
+    const totalCostSize = totalCostPerCup * sold;
+    const profitSize = revenue - totalCostSize;
 
-    if (!this.drinkSalesData || this.drinkSalesData.totalSold === 0) {
-      this.showToast('กรุณากรอกจำนวนแก้วก่อน-หลังขายก่อน', 'error');
-      return;
-    }
-    if (!this.drinkSalesSelectedRecipeIds || this.drinkSalesSelectedRecipeIds.size === 0) {
-      this.showToast('กรุณาเลือกสูตรน้ำอย่างน้อย 1 สูตร', 'error');
-      return;
-    }
+    totalWaterNeededMl += mlPerCup * sold;
 
-    const cupData = this.drinkSalesData.cupData || {};
-    const totalSold = this.drinkSalesData.totalSold;
-    const totalRevenue = this.drinkSalesData.totalRevenue;
+    return { cupId: cid, sizeOz, label, mlPerCup, sold, price, revenue, waterCostPerCup, pkgCostPerCup, totalCostPerCup, totalWaterCost, totalPkgCost, totalCostSize, profitSize };
+  });
 
-    // ─── Get selected recipes ───
-    const selectedRecipes = (this.data.recipes || []).filter(r => this.drinkSalesSelectedRecipeIds.has(String(r.id)));
+  // ─── Batch tracking per recipe (using actual jar sizes) ───
+  const totalWaterNeededLiters = totalWaterNeededMl / 1000;
+  const waterPerRecipeLiters = recipeDetails.length > 0 ? (totalWaterNeededLiters / recipeDetails.length) : 0;
+  const perRecipeBatch = recipeDetails.map(r => {
+    const batches = waterPerRecipeLiters > 0 ? Math.ceil(waterPerRecipeLiters / r.jarLiters) : 0;
+    const prepared = batches * r.jarLiters;
+    return { name: r.name, jarLiters: r.jarLiters, batches, prepared };
+  });
+  const batchCount = perRecipeBatch.reduce((s, r) => s + r.batches, 0);
+  const totalPreparedLiters = perRecipeBatch.reduce((s, r) => s + r.prepared, 0);
+  const batchLeftover = Math.max(0, totalPreparedLiters - totalWaterNeededLiters);
+  const actualUsedLiters = totalWaterNeededLiters;
 
-    // ─── Average water cost per ml across selected recipes ───
-    // Each recipe: cost per jar / jar liters in ml = cost per ml
-    let totalCostPerMl = 0;
-    const recipeDetails = selectedRecipes.map(recipe => {
-      const jarCost = this.calculateRecipeJarCost(recipe);
-      const jarLiters = parseFloat(recipe.jarLiters) || 5;
-      const jarMl = jarLiters * 1000;
-      const costPerMl = jarMl > 0 ? (jarCost / jarMl) : 0;
-      const yieldCups = parseInt(recipe.yieldCups) || 24;
-      totalCostPerMl += costPerMl;
-      return { id: recipe.id, name: recipe.name, jarCost, jarLiters, jarMl, costPerMl, yieldCups };
-    });
-    const avgCostPerMl = recipeDetails.length > 0 ? (totalCostPerMl / recipeDetails.length) : 0;
+  // ─── Grand totals ───
+  const grandTotalCost = perSizeBreakdown.reduce((s, b) => s + b.totalCostSize, 0);
+  const grandTotalWaterCost = perSizeBreakdown.reduce((s, b) => s + b.totalWaterCost, 0);
+  const grandTotalPkgCost = perSizeBreakdown.reduce((s, b) => s + b.totalPkgCost, 0);
+  const grandProfit = totalRevenue - grandTotalCost;
+  const profitPerCup = totalSold > 0 ? grandProfit / totalSold : 0;
+  const avgCostPerCup = totalSold > 0 ? grandTotalCost / totalSold : 0;
 
-    // ─── Total water needed by cups sold ───
-    let totalWaterNeededMl = 0;
-    const perSizeBreakdown = (this.dsCupSizes || []).map(s => {
-      const cid = String(s.id || s.oz);
-      const sizeOz = Number(s.oz);
-      const label = s.label || '';
-      const cfg = this.dsPackagingConfig[cid] || {};
-      const mlPerCup = cfg.mlPerCup || 0;
-      const sold = cupData[cid]?.sold || 0;
-      const price = cupData[cid]?.price || 0;
-      const revenue = sold * price;
+  // ─── Store for saving ───
+  this.lastDrinkSalesCalc = {
+    totalSold,
+    totalRevenue,
+    avgCostPerCup,
+    avgCostPerMl,
+    grandTotalCost,
+    grandTotalWaterCost,
+    grandTotalPkgCost,
+    grandProfit,
+    profitPerCup,
+    totalCost: grandTotalCost,
+    totalProfit: grandProfit,
+    batchCount,
+    batchLeftover,
+    totalPreparedLiters,
+    actualUsedLiters,
+    totalWaterNeededMl,
+    perRecipeBatch,
+    cups: cupData,
+    perSizeBreakdown,
+    recipes: recipeDetails.map(r => ({
+      id: r.id, name: r.name, jarCost: r.jarCost, jarLiters: r.jarLiters, costPerMl: r.costPerMl, yieldCups: r.yieldCups
+    }))
+  };
 
-      // Water cost per cup
-      const waterCostPerCup = avgCostPerMl * mlPerCup;
+  // ─── Render results ───
+  const resultSection = document.getElementById('drinkSalesResultSection');
+  if (resultSection) resultSection.style.display = 'block';
 
-      // Packaging cost per cup
-      const pkgCostPerCup = this.getDsPackagingCostPerCup(cid);
+  const isProfit = grandProfit >= 0;
+  const profitClass = isProfit ? 'is-profit' : 'is-loss';
+  const profitSign = isProfit ? '+' : '';
 
-      // Total cost per cup
-      const totalCostPerCup = waterCostPerCup + pkgCostPerCup;
-
-      // Totals for this size
-      const totalWaterCost = waterCostPerCup * sold;
-      const totalPkgCost = pkgCostPerCup * sold;
-      const totalCostSize = totalCostPerCup * sold;
-      const profitSize = revenue - totalCostSize;
-
-      totalWaterNeededMl += mlPerCup * sold;
-
-      return { cupId: cid, sizeOz, label, mlPerCup, sold, price, revenue, waterCostPerCup, pkgCostPerCup, totalCostPerCup, totalWaterCost, totalPkgCost, totalCostSize, profitSize };
-    });
-
-    // ─── Batch tracking per recipe (using actual jar sizes) ───
-    const totalWaterNeededLiters = totalWaterNeededMl / 1000;
-    const waterPerRecipeLiters = recipeDetails.length > 0 ? (totalWaterNeededLiters / recipeDetails.length) : 0;
-    const perRecipeBatch = recipeDetails.map(r => {
-      const batches = waterPerRecipeLiters > 0 ? Math.ceil(waterPerRecipeLiters / r.jarLiters) : 0;
-      const prepared = batches * r.jarLiters;
-      return { name: r.name, jarLiters: r.jarLiters, batches, prepared };
-    });
-    const batchCount = perRecipeBatch.reduce((s, r) => s + r.batches, 0);
-    const totalPreparedLiters = perRecipeBatch.reduce((s, r) => s + r.prepared, 0);
-    const batchLeftover = Math.max(0, totalPreparedLiters - totalWaterNeededLiters);
-    const actualUsedLiters = totalWaterNeededLiters;
-
-    // ─── Grand totals ───
-    const grandTotalCost = perSizeBreakdown.reduce((s, b) => s + b.totalCostSize, 0);
-    const grandTotalWaterCost = perSizeBreakdown.reduce((s, b) => s + b.totalWaterCost, 0);
-    const grandTotalPkgCost = perSizeBreakdown.reduce((s, b) => s + b.totalPkgCost, 0);
-    const grandProfit = totalRevenue - grandTotalCost;
-    const profitPerCup = totalSold > 0 ? grandProfit / totalSold : 0;
-    const avgCostPerCup = totalSold > 0 ? grandTotalCost / totalSold : 0;
-
-    // ─── Store for saving ───
-    this.lastDrinkSalesCalc = {
-      totalSold,
-      totalRevenue,
-      avgCostPerCup,
-      avgCostPerMl,
-      grandTotalCost,
-      grandTotalWaterCost,
-      grandTotalPkgCost,
-      grandProfit,
-      profitPerCup,
-      totalCost: grandTotalCost,
-      totalProfit: grandProfit,
-      batchCount,
-      batchLeftover,
-      totalPreparedLiters,
-      actualUsedLiters,
-      totalWaterNeededMl,
-      perRecipeBatch,
-      cups: cupData,
-      perSizeBreakdown,
-      recipes: recipeDetails.map(r => ({
-        id: r.id, name: r.name, jarCost: r.jarCost, jarLiters: r.jarLiters, costPerMl: r.costPerMl, yieldCups: r.yieldCups
-      }))
-    };
-
-    // ─── Render results ───
-    const resultSection = document.getElementById('drinkSalesResultSection');
-    if (resultSection) resultSection.style.display = 'block';
-
-    const isProfit = grandProfit >= 0;
-    const profitClass = isProfit ? 'is-profit' : 'is-loss';
-    const profitSign = isProfit ? '+' : '';
-
-    // Per-size breakdown HTML (compact rows)
-    const sizeBreakdownHtml = perSizeBreakdown.filter(b => b.sold > 0).map(b => `
+  // Per-size breakdown HTML (compact rows)
+  const sizeBreakdownHtml = perSizeBreakdown.filter(b => b.sold > 0).map(b => `
       <div class="ds-res-size-row">
         <div class="ds-res-size-left">
           <span class="ds-size-pill">${b.sizeOz} oz</span>
@@ -13876,12 +14271,12 @@ class WaterFlowApp {
       </div>
     `).join('');
 
-    // Recipe batch chips
-    const batchChipsHtml = perRecipeBatch.map(r => `
+  // Recipe batch chips
+  const batchChipsHtml = perRecipeBatch.map(r => `
       <span class="ds-res-batch-chip">${this.escapeHtml(r.name)} <strong>${r.batches}×${r.jarLiters}L</strong></span>
     `).join('');
 
-    document.getElementById('dsResultContent').innerHTML = `
+  document.getElementById('dsResultContent').innerHTML = `
       <!-- Top KPI Grid -->
       <div class="ds-res-kpi-grid">
         <div class="ds-res-kpi is-hero ${profitClass}">
@@ -13920,148 +14315,120 @@ class WaterFlowApp {
         </div>
       </div>
     `;
-    this.refreshLucide();
+  this.refreshLucide();
+}
+
+// Helper: ลบยอดของ drinkSalesLog ออกจาก dailySales (ใช้ตอนแก้ไขหรือลบประวัติ)
+removeDrinkSaleFromDailySales(log) {
+  if (!log || !Array.isArray(this.data.dailySales)) return;
+  const idx = this.data.dailySales.findIndex(d => d && d.date === log.date);
+  if (idx === -1) return;
+  const ex = this.data.dailySales[idx];
+  const rev = Number(log.totalRevenue) || 0;
+  const cost = Number(log.totalCost) || 0;
+  const profit = Number(log.totalProfit) || 0;
+  ex.revenue = Math.max(0, parseFloat(((Number(ex.revenue) || 0) - rev).toFixed(2)));
+  ex.cost = Math.max(0, parseFloat(((Number(ex.cost) || 0) - cost).toFixed(2)));
+  if (ex.materialCost !== undefined) {
+    ex.materialCost = Math.max(0, parseFloat(((Number(ex.materialCost) || 0) - cost).toFixed(2)));
+  }
+  ex.profit = parseFloat(((Number(ex.profit) || 0) - profit).toFixed(2));
+  // Remove matching note entry if present
+  if (ex.note) {
+    const recNames = (log.recipes || []).map(r => r.name).join(', ') || 'น้ำชง';
+    const pStr = profit >= 0 ? `+฿${profit.toFixed(2)}` : `-฿${Math.abs(profit).toFixed(2)}`;
+    const exactDesc = `💰 ขายน้ำชง ${log.totalSold} แก้ว [${recNames}] (กำไร ${pStr})`;
+    ex.note = ex.note
+      .split(', ')
+      .filter(part => part.trim() !== exactDesc)
+      .join(', ')
+      .trim();
+  }
+  if ((Number(ex.revenue) || 0) === 0 && (Number(ex.materialCost) || 0) === 0 && !ex.note && (!ex.cupCount || ex.cupCount === 0)) {
+    this.data.dailySales.splice(idx, 1);
+  }
+}
+
+editDrinkSalesLog(logId) {
+  const log = (this.data.drinkSalesLogs || []).find(l => l && l.id === logId);
+  if (!log) return;
+
+  this.editingDrinkSalesLogId = log.id;
+
+  // 1. Restore cup inputs from log.cups
+  const cupsObj = log.cups || {};
+  (this.dsCupSizes || []).forEach(s => {
+    const cid = String(s.id || s.oz);
+    const saved = cupsObj[cid] || cupsObj[`cup${s.oz}`] || null;
+    const beforeEl = document.getElementById(`dsCupBefore${cid}`);
+    const afterEl = document.getElementById(`dsCupAfter${cid}`);
+    const priceEl = document.getElementById(`dsCupPrice${cid}`);
+    if (saved) {
+      if (priceEl && saved.price !== undefined) priceEl.value = saved.price;
+      if (beforeEl) beforeEl.value = saved.before ?? (saved.sold || 0);
+      if (afterEl) afterEl.value = saved.after ?? 0;
+    } else {
+      if (beforeEl) beforeEl.value = '';
+      if (afterEl) afterEl.value = '';
+    }
+  });
+
+  // 2. Restore selected recipes
+  this.drinkSalesSelectedRecipeIds = new Set((log.recipes || []).map(r => String(r.id)));
+  this.renderDsInlineRecipes();
+
+  // 3. Restore date
+  const saveDateEl = document.getElementById('drinkSalesSaveDate');
+  if (saveDateEl && log.date) saveDateEl.value = String(log.date).substring(0, 10);
+
+  // 4. Recalculate & show result
+  this.calculateDrinkSalesCups();
+  this.calculateDrinkSalesProfit();
+
+  // 5. Update Save button UI to Edit mode
+  const btnText = document.getElementById('btnSaveDrinkSalesLogText');
+  const cancelBtn = document.getElementById('btnCancelEditDrinkSalesLog');
+  if (btnText) btnText.textContent = 'อัปเดตประวัติยอดขาย';
+  if (cancelBtn) cancelBtn.style.display = 'inline-flex';
+
+  document.getElementById('tab-drink-sales')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  this.showToast(`📝 โหลดข้อมูลวันที่ ${this.formatThaiDate(log.date)} สำหรับแก้ไขแล้ว`, 'info');
+}
+
+cancelEditDrinkSalesLog() {
+  this.editingDrinkSalesLogId = null;
+  const btnText = document.getElementById('btnSaveDrinkSalesLogText');
+  const cancelBtn = document.getElementById('btnCancelEditDrinkSalesLog');
+  if (btnText) btnText.textContent = 'บันทึกประวัติยอดขาย';
+  if (cancelBtn) cancelBtn.style.display = 'none';
+  this.showToast('ยกเลิกการแก้ไขแล้ว', 'info');
+}
+
+saveDrinkSalesLog() {
+  if (!this.lastDrinkSalesCalc || this.lastDrinkSalesCalc.totalSold <= 0) {
+    this.showToast('กรุณากรอกจำนวนแก้วและคำนวณกำไรก่อนบันทึกประวัติ', 'warning');
+    return;
   }
 
-  // Helper: ลบยอดของ drinkSalesLog ออกจาก dailySales (ใช้ตอนแก้ไขหรือลบประวัติ)
-  removeDrinkSaleFromDailySales(log) {
-    if (!log || !Array.isArray(this.data.dailySales)) return;
-    const idx = this.data.dailySales.findIndex(d => d && d.date === log.date);
-    if (idx === -1) return;
-    const ex = this.data.dailySales[idx];
-    const rev = Number(log.totalRevenue) || 0;
-    const cost = Number(log.totalCost) || 0;
-    const profit = Number(log.totalProfit) || 0;
-    ex.revenue = Math.max(0, parseFloat(((Number(ex.revenue) || 0) - rev).toFixed(2)));
-    ex.cost = Math.max(0, parseFloat(((Number(ex.cost) || 0) - cost).toFixed(2)));
-    if (ex.materialCost !== undefined) {
-      ex.materialCost = Math.max(0, parseFloat(((Number(ex.materialCost) || 0) - cost).toFixed(2)));
-    }
-    ex.profit = parseFloat(((Number(ex.profit) || 0) - profit).toFixed(2));
-    // Remove matching note entry if present
-    if (ex.note) {
-      const recNames = (log.recipes || []).map(r => r.name).join(', ') || 'น้ำชง';
-      const pStr = profit >= 0 ? `+฿${profit.toFixed(2)}` : `-฿${Math.abs(profit).toFixed(2)}`;
-      const exactDesc = `💰 ขายน้ำชง ${log.totalSold} แก้ว [${recNames}] (กำไร ${pStr})`;
-      ex.note = ex.note
-        .split(', ')
-        .filter(part => part.trim() !== exactDesc)
-        .join(', ')
-        .trim();
-    }
-    if ((Number(ex.revenue) || 0) === 0 && (Number(ex.materialCost) || 0) === 0 && !ex.note && (!ex.cupCount || ex.cupCount === 0)) {
-      this.data.dailySales.splice(idx, 1);
-    }
+  if (!Array.isArray(this.data.drinkSalesLogs)) {
+    this.data.drinkSalesLogs = [];
   }
 
-  editDrinkSalesLog(logId) {
-    const log = (this.data.drinkSalesLogs || []).find(l => l && l.id === logId);
-    if (!log) return;
+  const calc = this.lastDrinkSalesCalc;
+  const now = new Date();
+  const selectedDate = document.getElementById('drinkSalesSaveDate')?.value || this.formatDate(now);
+  const isEditing = Boolean(this.editingDrinkSalesLogId);
+  let oldDate = null;
 
-    this.editingDrinkSalesLogId = log.id;
-
-    // 1. Restore cup inputs from log.cups
-    const cupsObj = log.cups || {};
-    (this.dsCupSizes || []).forEach(s => {
-      const cid = String(s.id || s.oz);
-      const saved = cupsObj[cid] || cupsObj[`cup${s.oz}`] || null;
-      const beforeEl = document.getElementById(`dsCupBefore${cid}`);
-      const afterEl = document.getElementById(`dsCupAfter${cid}`);
-      const priceEl = document.getElementById(`dsCupPrice${cid}`);
-      if (saved) {
-        if (priceEl && saved.price !== undefined) priceEl.value = saved.price;
-        if (beforeEl) beforeEl.value = saved.before ?? (saved.sold || 0);
-        if (afterEl) afterEl.value = saved.after ?? 0;
-      } else {
-        if (beforeEl) beforeEl.value = '';
-        if (afterEl) afterEl.value = '';
-      }
-    });
-
-    // 2. Restore selected recipes
-    this.drinkSalesSelectedRecipeIds = new Set((log.recipes || []).map(r => String(r.id)));
-    this.renderDsInlineRecipes();
-
-    // 3. Restore date
-    const saveDateEl = document.getElementById('drinkSalesSaveDate');
-    if (saveDateEl && log.date) saveDateEl.value = String(log.date).substring(0, 10);
-
-    // 4. Recalculate & show result
-    this.calculateDrinkSalesCups();
-    this.calculateDrinkSalesProfit();
-
-    // 5. Update Save button UI to Edit mode
-    const btnText = document.getElementById('btnSaveDrinkSalesLogText');
-    const cancelBtn = document.getElementById('btnCancelEditDrinkSalesLog');
-    if (btnText) btnText.textContent = 'อัปเดตประวัติยอดขาย';
-    if (cancelBtn) cancelBtn.style.display = 'inline-flex';
-
-    document.getElementById('tab-drink-sales')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    this.showToast(`📝 โหลดข้อมูลวันที่ ${this.formatThaiDate(log.date)} สำหรับแก้ไขแล้ว`, 'info');
-  }
-
-  cancelEditDrinkSalesLog() {
-    this.editingDrinkSalesLogId = null;
-    const btnText = document.getElementById('btnSaveDrinkSalesLogText');
-    const cancelBtn = document.getElementById('btnCancelEditDrinkSalesLog');
-    if (btnText) btnText.textContent = 'บันทึกประวัติยอดขาย';
-    if (cancelBtn) cancelBtn.style.display = 'none';
-    this.showToast('ยกเลิกการแก้ไขแล้ว', 'info');
-  }
-
-  saveDrinkSalesLog() {
-    if (!this.lastDrinkSalesCalc || this.lastDrinkSalesCalc.totalSold <= 0) {
-      this.showToast('กรุณากรอกจำนวนแก้วและคำนวณกำไรก่อนบันทึกประวัติ', 'warning');
-      return;
-    }
-
-    if (!Array.isArray(this.data.drinkSalesLogs)) {
-      this.data.drinkSalesLogs = [];
-    }
-
-    const calc = this.lastDrinkSalesCalc;
-    const now = new Date();
-    const selectedDate = document.getElementById('drinkSalesSaveDate')?.value || this.formatDate(now);
-    const isEditing = Boolean(this.editingDrinkSalesLogId);
-    let oldDate = null;
-
-    if (isEditing) {
-      const oldIdx = this.data.drinkSalesLogs.findIndex(l => l && l.id === this.editingDrinkSalesLogId);
-      if (oldIdx !== -1) {
-        const oldLog = this.data.drinkSalesLogs[oldIdx];
-        oldDate = oldLog.date;
-        this.removeDrinkSaleFromDailySales(oldLog);
-        this.data.drinkSalesLogs[oldIdx] = {
-          ...oldLog,
-          date: selectedDate,
-          cups: calc.cups,
-          totalSold: calc.totalSold,
-          totalRevenue: calc.totalRevenue,
-          avgCostPerCup: calc.avgCostPerCup,
-          totalCost: calc.totalCost,
-          totalProfit: calc.totalProfit,
-          profitPerCup: calc.profitPerCup,
-          grandTotalWaterCost: calc.grandTotalWaterCost,
-          grandTotalPkgCost: calc.grandTotalPkgCost,
-          batchCount: calc.batchCount,
-          batchLeftover: calc.batchLeftover,
-          totalPreparedLiters: calc.totalPreparedLiters,
-          actualUsedLiters: calc.actualUsedLiters,
-          perRecipeBatch: calc.perRecipeBatch,
-          perSizeBreakdown: calc.perSizeBreakdown,
-          recipes: calc.recipes
-        };
-      } else {
-        isEditing && (this.editingDrinkSalesLogId = null);
-      }
-    }
-
-    if (!isEditing) {
-      const newLog = {
-        id: 'dsl_' + Date.now() + Math.random().toString(36).substring(2, 5),
+  if (isEditing) {
+    const oldIdx = this.data.drinkSalesLogs.findIndex(l => l && l.id === this.editingDrinkSalesLogId);
+    if (oldIdx !== -1) {
+      const oldLog = this.data.drinkSalesLogs[oldIdx];
+      oldDate = oldLog.date;
+      this.removeDrinkSaleFromDailySales(oldLog);
+      this.data.drinkSalesLogs[oldIdx] = {
+        ...oldLog,
         date: selectedDate,
-        time: now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
-        timestamp: Date.now(),
         cups: calc.cups,
         totalSold: calc.totalSold,
         totalRevenue: calc.totalRevenue,
@@ -14079,146 +14446,174 @@ class WaterFlowApp {
         perSizeBreakdown: calc.perSizeBreakdown,
         recipes: calc.recipes
       };
-      this.data.drinkSalesLogs.unshift(newLog);
+    } else {
+      isEditing && (this.editingDrinkSalesLogId = null);
     }
-
-    // ─── บันทึกเข้า Daily Sales (ยอดขายประจำวัน) อัตโนมัติ เหมือนกำไรจากเบิกขายสำเร็จรูป/ลัง ───
-    const totalRevenue = calc.totalRevenue || 0;
-    const totalCost = calc.totalCost || 0;
-    const totalProfit = calc.totalProfit || 0;
-    const saleDate = selectedDate;
-
-    if (totalRevenue > 0 || totalCost > 0) {
-      if (!Array.isArray(this.data.dailySales)) {
-        this.data.dailySales = [];
-      }
-
-      const recipeNames = (calc.recipes || []).map(r => r.name).join(', ') || 'น้ำชง';
-      const profitStr = totalProfit >= 0 ? `+฿${totalProfit.toFixed(2)}` : `-฿${Math.abs(totalProfit).toFixed(2)}`;
-      const saleDesc = `💰 ขายน้ำชง ${calc.totalSold} แก้ว [${recipeNames}] (กำไร ${profitStr})`;
-
-      const existingIndex = this.data.dailySales.findIndex(d => d.date === saleDate);
-      if (existingIndex !== -1) {
-        const ex = this.data.dailySales[existingIndex];
-        ex.revenue = parseFloat(((Number(ex.revenue) || 0) + totalRevenue).toFixed(2));
-        ex.cost = parseFloat(((Number(ex.cost) || 0) + totalCost).toFixed(2));
-        ex.materialCost = parseFloat(((Number(ex.materialCost) || 0) + totalCost).toFixed(2));
-        ex.profit = parseFloat(((Number(ex.profit) || 0) + totalProfit).toFixed(2));
-        ex.note = ex.note ? `${ex.note}, ${saleDesc}` : saleDesc;
-      } else {
-        const costInfo = this.getSystemCostForDate(saleDate, totalRevenue);
-        const dailyRent = costInfo.dailyRent || 0;
-        const newRecord = {
-          id: 'd_' + Date.now(),
-          date: saleDate,
-          revenue: totalRevenue,
-          cost: parseFloat((totalCost + dailyRent).toFixed(2)),
-          materialCost: totalCost,
-          dailyRent: dailyRent,
-          profit: parseFloat((totalRevenue - totalCost - dailyRent).toFixed(2)),
-          note: saleDesc
-        };
-        this.data.dailySales.unshift(newRecord);
-      }
-    }
-
-    this.editingDrinkSalesLogId = null;
-    const btnText = document.getElementById('btnSaveDrinkSalesLogText');
-    const cancelBtn = document.getElementById('btnCancelEditDrinkSalesLog');
-    if (btnText) btnText.textContent = 'บันทึกประวัติยอดขาย';
-    if (cancelBtn) cancelBtn.style.display = 'none';
-
-    this.saveData();
-    this.renderDrinkSalesHistory();
-    this.renderDailyHistoryTable();
-    this.renderDashboard();
-    this.renderTodaySummary(saleDate);
-    if (oldDate && oldDate !== saleDate) this.renderTodaySummary(oldDate);
-    this.renderCalendar();
-    this.showToast(
-      isEditing
-        ? `✅ อัปเดตประวัติยอดขายน้ำชง (${this.formatThaiDate(saleDate)}) เรียบร้อยแล้ว!`
-        : `✅ บันทึกประวัติยอดขายน้ำชง (${this.formatThaiDate(saleDate)}) เรียบร้อยแล้ว!`,
-      'success'
-    );
   }
 
-  setDsHistoryDateFilter(mode) {
-    const input = document.getElementById('dsHistoryDateFilter');
-    if (input) {
-      input.value = mode === 'today' ? this.formatDate(new Date()) : '';
-    }
-    this.renderDrinkSalesHistory();
+  if (!isEditing) {
+    const newLog = {
+      id: 'dsl_' + Date.now() + Math.random().toString(36).substring(2, 5),
+      date: selectedDate,
+      time: now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+      timestamp: Date.now(),
+      cups: calc.cups,
+      totalSold: calc.totalSold,
+      totalRevenue: calc.totalRevenue,
+      avgCostPerCup: calc.avgCostPerCup,
+      totalCost: calc.totalCost,
+      totalProfit: calc.totalProfit,
+      profitPerCup: calc.profitPerCup,
+      grandTotalWaterCost: calc.grandTotalWaterCost,
+      grandTotalPkgCost: calc.grandTotalPkgCost,
+      batchCount: calc.batchCount,
+      batchLeftover: calc.batchLeftover,
+      totalPreparedLiters: calc.totalPreparedLiters,
+      actualUsedLiters: calc.actualUsedLiters,
+      perRecipeBatch: calc.perRecipeBatch,
+      perSizeBreakdown: calc.perSizeBreakdown,
+      recipes: calc.recipes
+    };
+    this.data.drinkSalesLogs.unshift(newLog);
   }
 
-  renderDrinkSalesHistory() {
-    const listContainer = document.getElementById('drinkSalesHistoryList');
-    const badge = document.getElementById('drinkSalesHistoryCount');
-    const dateInput = document.getElementById('dsHistoryDateFilter');
-    const btnAll = document.getElementById('btnDsHistoryAllFilter');
-    const btnToday = document.getElementById('btnDsHistoryTodayFilter');
-    const summaryEl = document.getElementById('dsHistoryFilteredSummary');
-    if (!listContainer) return;
+  // ─── บันทึกเข้า Daily Sales (ยอดขายประจำวัน) อัตโนมัติ เหมือนกำไรจากเบิกขายสำเร็จรูป/ลัง ───
+  const totalRevenue = calc.totalRevenue || 0;
+  const totalCost = calc.totalCost || 0;
+  const totalProfit = calc.totalProfit || 0;
+  const saleDate = selectedDate;
 
-    if (!Array.isArray(this.data.drinkSalesLogs)) {
-      this.data.drinkSalesLogs = [];
-    }
-    const logs = this.data.drinkSalesLogs;
-    const selectedDate = (dateInput?.value || '').trim();
-    const todayStr = this.formatDate(new Date());
-
-    if (btnAll) btnAll.style.display = selectedDate ? 'inline-flex' : 'none';
-    if (btnToday) {
-      const isTodayActive = selectedDate === todayStr;
-      btnToday.classList.toggle('is-active', isTodayActive);
+  if (totalRevenue > 0 || totalCost > 0) {
+    if (!Array.isArray(this.data.dailySales)) {
+      this.data.dailySales = [];
     }
 
-    const filteredLogs = selectedDate
-      ? logs.filter(l => String(l.date || '').substring(0, 10) === selectedDate)
-      : logs;
+    const recipeNames = (calc.recipes || []).map(r => r.name).join(', ') || 'น้ำชง';
+    const profitStr = totalProfit >= 0 ? `+฿${totalProfit.toFixed(2)}` : `-฿${Math.abs(totalProfit).toFixed(2)}`;
+    const saleDesc = `💰 ขายน้ำชง ${calc.totalSold} แก้ว [${recipeNames}] (กำไร ${profitStr})`;
 
-    if (badge) {
-      badge.textContent = selectedDate
-        ? `${filteredLogs.length} / ${logs.length} รายการ`
-        : `${logs.length} รายการ`;
+    const existingIndex = this.data.dailySales.findIndex(d => d.date === saleDate);
+    if (existingIndex !== -1) {
+      const ex = this.data.dailySales[existingIndex];
+      ex.revenue = parseFloat(((Number(ex.revenue) || 0) + totalRevenue).toFixed(2));
+      ex.cost = parseFloat(((Number(ex.cost) || 0) + totalCost).toFixed(2));
+      ex.materialCost = parseFloat(((Number(ex.materialCost) || 0) + totalCost).toFixed(2));
+      ex.profit = parseFloat(((Number(ex.profit) || 0) + totalProfit).toFixed(2));
+      ex.note = ex.note ? `${ex.note}, ${saleDesc}` : saleDesc;
+    } else {
+      const costInfo = this.getSystemCostForDate(saleDate, totalRevenue);
+      const dailyRent = costInfo.dailyRent || 0;
+      const newRecord = {
+        id: 'd_' + Date.now(),
+        date: saleDate,
+        revenue: totalRevenue,
+        cost: parseFloat((totalCost + dailyRent).toFixed(2)),
+        materialCost: totalCost,
+        dailyRent: dailyRent,
+        profit: parseFloat((totalRevenue - totalCost - dailyRent).toFixed(2)),
+        note: saleDesc
+      };
+      this.data.dailySales.unshift(newRecord);
     }
+  }
 
-    const sumSold = logs.reduce((s, l) => s + (Number(l.totalSold) || 0), 0);
-    const sumRev = logs.reduce((s, l) => s + (Number(l.totalRevenue) || 0), 0);
-    const sumProfit = logs.reduce((s, l) => s + (Number(l.totalProfit) || 0), 0);
-    const isProfit = sumProfit >= 0;
+  this.editingDrinkSalesLogId = null;
+  const btnText = document.getElementById('btnSaveDrinkSalesLogText');
+  const cancelBtn = document.getElementById('btnCancelEditDrinkSalesLog');
+  if (btnText) btnText.textContent = 'บันทึกประวัติยอดขาย';
+  if (cancelBtn) cancelBtn.style.display = 'none';
 
-    const heroSoldEl = document.getElementById('dsHeroTotalHistorySold');
-    if (heroSoldEl) heroSoldEl.textContent = `${sumSold.toLocaleString()} แก้ว`;
+  this.saveData();
+  this.renderDrinkSalesHistory();
+  this.renderDailyHistoryTable();
+  this.renderDashboard();
+  this.renderTodaySummary(saleDate);
+  if (oldDate && oldDate !== saleDate) this.renderTodaySummary(oldDate);
+  this.renderCalendar();
+  this.showToast(
+    isEditing
+      ? `✅ อัปเดตประวัติยอดขายน้ำชง (${this.formatThaiDate(saleDate)}) เรียบร้อยแล้ว!`
+      : `✅ บันทึกประวัติยอดขายน้ำชง (${this.formatThaiDate(saleDate)}) เรียบร้อยแล้ว!`,
+    'success'
+  );
+}
 
-    const heroRevEl = document.getElementById('dsHeroTotalHistoryRevenue');
-    if (heroRevEl) heroRevEl.textContent = `฿${sumRev.toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+setDsHistoryDateFilter(mode) {
+  const input = document.getElementById('dsHistoryDateFilter');
+  if (input) {
+    input.value = mode === 'today' ? this.formatDate(new Date()) : '';
+  }
+  this.renderDrinkSalesHistory();
+}
 
-    const heroProfitEl = document.getElementById('dsHeroTotalHistoryProfit');
-    if (heroProfitEl) {
-      heroProfitEl.textContent = `${isProfit ? '+' : ''}฿${sumProfit.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-      heroProfitEl.classList.toggle('text-green', isProfit);
-      heroProfitEl.classList.toggle('text-danger', !isProfit);
-    }
+renderDrinkSalesHistory() {
+  const listContainer = document.getElementById('drinkSalesHistoryList');
+  const badge = document.getElementById('drinkSalesHistoryCount');
+  const dateInput = document.getElementById('dsHistoryDateFilter');
+  const btnAll = document.getElementById('btnDsHistoryAllFilter');
+  const btnToday = document.getElementById('btnDsHistoryTodayFilter');
+  const summaryEl = document.getElementById('dsHistoryFilteredSummary');
+  if (!listContainer) return;
 
-    if (summaryEl) {
-      if (logs.length === 0) {
-        summaryEl.style.display = 'none';
-      } else {
-        const fSold = filteredLogs.reduce((s, l) => s + (Number(l.totalSold) || 0), 0);
-        const fRev = filteredLogs.reduce((s, l) => s + (Number(l.totalRevenue) || 0), 0);
-        const fProfit = filteredLogs.reduce((s, l) => s + (Number(l.totalProfit) || 0), 0);
-        const fCost = filteredLogs.reduce((s, l) => {
-          const c = l.totalCost !== undefined ? Number(l.totalCost) : ((Number(l.totalRevenue) || 0) - (Number(l.totalProfit) || 0));
-          return s + (Number(c) || 0);
-        }, 0);
-        const fIsProfit = fProfit >= 0;
-        const periodTitle = selectedDate
-          ? (selectedDate === todayStr ? `สรุปวันนี้ (${this.formatThaiDate(selectedDate)})` : `สรุปวันที่ ${this.formatThaiDate(selectedDate)}`)
-          : 'สรุปทั้งหมด';
+  if (!Array.isArray(this.data.drinkSalesLogs)) {
+    this.data.drinkSalesLogs = [];
+  }
+  const logs = this.data.drinkSalesLogs;
+  const selectedDate = (dateInput?.value || '').trim();
+  const todayStr = this.formatDate(new Date());
 
-        summaryEl.style.display = 'block';
-        summaryEl.innerHTML = `
+  if (btnAll) btnAll.style.display = selectedDate ? 'inline-flex' : 'none';
+  if (btnToday) {
+    const isTodayActive = selectedDate === todayStr;
+    btnToday.classList.toggle('is-active', isTodayActive);
+  }
+
+  const filteredLogs = selectedDate
+    ? logs.filter(l => String(l.date || '').substring(0, 10) === selectedDate)
+    : logs;
+
+  if (badge) {
+    badge.textContent = selectedDate
+      ? `${filteredLogs.length} / ${logs.length} รายการ`
+      : `${logs.length} รายการ`;
+  }
+
+  const sumSold = logs.reduce((s, l) => s + (Number(l.totalSold) || 0), 0);
+  const sumRev = logs.reduce((s, l) => s + (Number(l.totalRevenue) || 0), 0);
+  const sumProfit = logs.reduce((s, l) => s + (Number(l.totalProfit) || 0), 0);
+  const isProfit = sumProfit >= 0;
+
+  const heroSoldEl = document.getElementById('dsHeroTotalHistorySold');
+  if (heroSoldEl) heroSoldEl.textContent = `${sumSold.toLocaleString()} แก้ว`;
+
+  const heroRevEl = document.getElementById('dsHeroTotalHistoryRevenue');
+  if (heroRevEl) heroRevEl.textContent = `฿${sumRev.toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+
+  const heroProfitEl = document.getElementById('dsHeroTotalHistoryProfit');
+  if (heroProfitEl) {
+    heroProfitEl.textContent = `${isProfit ? '+' : ''}฿${sumProfit.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    heroProfitEl.classList.toggle('text-green', isProfit);
+    heroProfitEl.classList.toggle('text-danger', !isProfit);
+  }
+
+  if (summaryEl) {
+    if (logs.length === 0) {
+      summaryEl.style.display = 'none';
+    } else {
+      const fSold = filteredLogs.reduce((s, l) => s + (Number(l.totalSold) || 0), 0);
+      const fRev = filteredLogs.reduce((s, l) => s + (Number(l.totalRevenue) || 0), 0);
+      const fProfit = filteredLogs.reduce((s, l) => s + (Number(l.totalProfit) || 0), 0);
+      const fCost = filteredLogs.reduce((s, l) => {
+        const c = l.totalCost !== undefined ? Number(l.totalCost) : ((Number(l.totalRevenue) || 0) - (Number(l.totalProfit) || 0));
+        return s + (Number(c) || 0);
+      }, 0);
+      const fIsProfit = fProfit >= 0;
+      const periodTitle = selectedDate
+        ? (selectedDate === todayStr ? `สรุปวันนี้ (${this.formatThaiDate(selectedDate)})` : `สรุปวันที่ ${this.formatThaiDate(selectedDate)}`)
+        : 'สรุปทั้งหมด';
+
+      summaryEl.style.display = 'block';
+      summaryEl.innerHTML = `
           <div class="ds-hsum-head">
             <span class="ds-hsum-title">${this.escapeHtml(periodTitle)}</span>
             <span class="ds-hsum-count">${filteredLogs.length} รายการ</span>
@@ -14242,23 +14637,23 @@ class WaterFlowApp {
             </div>
           </div>
         `;
-      }
     }
+  }
 
-    if (logs.length === 0) {
-      listContainer.innerHTML = `
+  if (logs.length === 0) {
+    listContainer.innerHTML = `
         <div class="figma-tx-empty" style="padding:1.5rem 1rem;">
           <div class="figma-tx-empty-icon"><i data-lucide="inbox"></i></div>
           <div class="figma-tx-empty-title">ยังไม่มีประวัติการบันทึกยอดขายน้ำชง</div>
           <div class="figma-tx-empty-desc">เมื่อคำนวณกำไรเสร็จแล้ว กดปุ่ม "บันทึกประวัติยอดขายน้ำ" เพื่อบันทึกประวัติไว้ที่นี่</div>
         </div>
       `;
-      this.refreshLucide();
-      return;
-    }
+    this.refreshLucide();
+    return;
+  }
 
-    if (filteredLogs.length === 0) {
-      listContainer.innerHTML = `
+  if (filteredLogs.length === 0) {
+    listContainer.innerHTML = `
         <div class="figma-tx-empty" style="padding:1.5rem 1rem; grid-column:1 / -1;">
           <div class="figma-tx-empty-icon"><i data-lucide="calendar-x"></i></div>
           <div class="figma-tx-empty-title">ไม่พบประวัติยอดขายในวันที่ ${this.escapeHtml(this.formatThaiDate(selectedDate))}</div>
@@ -14266,54 +14661,54 @@ class WaterFlowApp {
           <button type="button" class="btn-fastwork btn-sm mt-2" onclick="app.setDsHistoryDateFilter('all')">ดูประวัติทั้งหมด (${logs.length} รายการ)</button>
         </div>
       `;
-      this.refreshLucide();
-      return;
-    }
+    this.refreshLucide();
+    return;
+  }
 
-    listContainer.innerHTML = filteredLogs.map(log => {
-      const recList = log.recipes || [];
-      const profitClass = log.totalProfit >= 0 ? 'color:#15803d;' : 'color:#dc2626;';
-      const profitSign = log.totalProfit >= 0 ? '+' : '';
+  listContainer.innerHTML = filteredLogs.map(log => {
+    const recList = log.recipes || [];
+    const profitClass = log.totalProfit >= 0 ? 'color:#15803d;' : 'color:#dc2626;';
+    const profitSign = log.totalProfit >= 0 ? '+' : '';
 
-      // Per-size detail chips (clean spacing, no cramped parentheses)
-      let perSizeHtml = '';
-      if (log.perSizeBreakdown) {
-        perSizeHtml = log.perSizeBreakdown.filter(b => b.sold > 0).map(b => `
+    // Per-size detail chips (clean spacing, no cramped parentheses)
+    let perSizeHtml = '';
+    if (log.perSizeBreakdown) {
+      perSizeHtml = log.perSizeBreakdown.filter(b => b.sold > 0).map(b => `
         <div class="dsh-size-chip">
           <span class="dsh-size-tag">${b.sizeOz}oz${b.label ? ` (${this.escapeHtml(b.label)})` : ''}</span>
           <span class="dsh-size-qty"><b>${b.sold}</b> แก้ว</span>
           <span class="dsh-size-meta">ขาย ฿${b.price} · ทุน ฿${b.totalCostPerCup.toFixed(1)}</span>
         </div>
       `).join('');
-      } else {
-        perSizeHtml = [
-          { sz: '10oz', qty: log.cups?.cup10?.sold ?? 0 },
-          { sz: '16oz', qty: log.cups?.cup16?.sold ?? 0 },
-          { sz: '28oz', qty: log.cups?.cup28?.sold ?? 0 }
-        ].filter(x => x.qty > 0).map(x => `
+    } else {
+      perSizeHtml = [
+        { sz: '10oz', qty: log.cups?.cup10?.sold ?? 0 },
+        { sz: '16oz', qty: log.cups?.cup16?.sold ?? 0 },
+        { sz: '28oz', qty: log.cups?.cup28?.sold ?? 0 }
+      ].filter(x => x.qty > 0).map(x => `
         <div class="dsh-size-chip">
           <span class="dsh-size-tag">${x.sz}</span>
           <span class="dsh-size-qty"><b>${x.qty}</b> แก้ว</span>
         </div>
       `).join('');
-      }
+    }
 
-      // Merge recipe names + batch count into clean pills (avoid repeating recipe list twice)
-      let recipePillsHtml = '';
-      if (log.perRecipeBatch && log.perRecipeBatch.length > 0) {
-        recipePillsHtml = log.perRecipeBatch.map(r =>
-          `<span class="dsh-recipe-pill">${this.escapeHtml(r.name)} <b>${r.batches}×${r.jarLiters}L</b></span>`
-        ).join('');
-      } else if (recList.length > 0) {
-        recipePillsHtml = recList.map(r =>
-          `<span class="dsh-recipe-pill">${this.escapeHtml(r.name)}</span>`
-        ).join('');
-      } else {
-        recipePillsHtml = `<span class="dsh-recipe-pill">ไม่ระบุสูตร</span>`;
-      }
+    // Merge recipe names + batch count into clean pills (avoid repeating recipe list twice)
+    let recipePillsHtml = '';
+    if (log.perRecipeBatch && log.perRecipeBatch.length > 0) {
+      recipePillsHtml = log.perRecipeBatch.map(r =>
+        `<span class="dsh-recipe-pill">${this.escapeHtml(r.name)} <b>${r.batches}×${r.jarLiters}L</b></span>`
+      ).join('');
+    } else if (recList.length > 0) {
+      recipePillsHtml = recList.map(r =>
+        `<span class="dsh-recipe-pill">${this.escapeHtml(r.name)}</span>`
+      ).join('');
+    } else {
+      recipePillsHtml = `<span class="dsh-recipe-pill">ไม่ระบุสูตร</span>`;
+    }
 
-      const hasWaterStats = (log.perRecipeBatch && log.perRecipeBatch.length > 0) || log.batchCount;
-      const waterSummaryHtml = hasWaterStats ? `
+    const hasWaterStats = (log.perRecipeBatch && log.perRecipeBatch.length > 0) || log.batchCount;
+    const waterSummaryHtml = hasWaterStats ? `
       <div class="dsh-water-bar">
         <i data-lucide="droplets" style="width:13px;height:13px;flex-shrink:0;"></i>
         <span>ชง <b>${Number(log.totalPreparedLiters || 0).toFixed(1)}L</b></span>
@@ -14324,7 +14719,7 @@ class WaterFlowApp {
       </div>
     ` : '';
 
-      return `
+    return `
         <div class="drink-sales-history-card dsh-card-clean">
           <div class="dsh-header">
             <div class="dsh-date">
@@ -14371,126 +14766,126 @@ class WaterFlowApp {
           </div>
         </div>
       `;
-    }).join('');
+  }).join('');
 
-    this.refreshLucide();
-  }
+  this.refreshLucide();
+}
 
   async deleteDrinkSalesLog(logId) {
-    if (!(await this.showConfirm({ message: 'คุณแน่ใจหรือไม่ว่าต้องการลบรายการประวัตินี้?' }))) return;
-    if (!Array.isArray(this.data.drinkSalesLogs)) return;
-    const target = this.data.drinkSalesLogs.find(l => l && l.id === logId);
-    if (target) {
-      this.removeDrinkSaleFromDailySales(target);
-    }
-    if (this.editingDrinkSalesLogId === logId) {
-      this.cancelEditDrinkSalesLog();
-    }
-    this.data.drinkSalesLogs = this.data.drinkSalesLogs.filter(l => l.id !== logId);
-    this.saveData();
-    this.renderDrinkSalesHistory();
-    this.renderDailyHistoryTable();
-    this.renderDashboard();
-    if (target?.date) this.renderTodaySummary(target.date);
-    this.renderCalendar();
-    this.showToast('ลบรายการประวัติยอดขายน้ำเรียบร้อย', 'info');
+  if (!(await this.showConfirm({ message: 'คุณแน่ใจหรือไม่ว่าต้องการลบรายการประวัตินี้?' }))) return;
+  if (!Array.isArray(this.data.drinkSalesLogs)) return;
+  const target = this.data.drinkSalesLogs.find(l => l && l.id === logId);
+  if (target) {
+    this.removeDrinkSaleFromDailySales(target);
+  }
+  if (this.editingDrinkSalesLogId === logId) {
+    this.cancelEditDrinkSalesLog();
+  }
+  this.data.drinkSalesLogs = this.data.drinkSalesLogs.filter(l => l.id !== logId);
+  this.saveData();
+  this.renderDrinkSalesHistory();
+  this.renderDailyHistoryTable();
+  this.renderDashboard();
+  if (target?.date) this.renderTodaySummary(target.date);
+  this.renderCalendar();
+  this.showToast('ลบรายการประวัติยอดขายน้ำเรียบร้อย', 'info');
+}
+
+showConfirm(options) {
+  const opts = typeof options === 'string' ? { message: options } : (options || {});
+  const {
+    title = 'ยืนยันการลบข้อมูล',
+    message = 'คุณต้องการดำเนินการต่อใช่หรือไม่?',
+    detail = '',
+    confirmText = 'ยืนยันลบ',
+    cancelText = 'ยกเลิก',
+    variant = 'danger'
+  } = opts;
+
+  const modal = document.getElementById('customConfirmModal');
+  const titleEl = document.getElementById('customConfirmTitle');
+  const msgEl = document.getElementById('customConfirmMessage');
+  const detailEl = document.getElementById('customConfirmDetail');
+  const iconWrap = document.getElementById('customConfirmIconWrap');
+  const iconEl = document.getElementById('customConfirmIcon');
+  const btnOk = document.getElementById('btnCustomConfirmOk');
+  const btnCancel = document.getElementById('btnCustomConfirmCancel');
+
+  if (!modal || !btnOk || !btnCancel) {
+    return Promise.resolve(window.confirm(message));
   }
 
-  showConfirm(options) {
-    const opts = typeof options === 'string' ? { message: options } : (options || {});
-    const {
-      title = 'ยืนยันการลบข้อมูล',
-      message = 'คุณต้องการดำเนินการต่อใช่หรือไม่?',
-      detail = '',
-      confirmText = 'ยืนยันลบ',
-      cancelText = 'ยกเลิก',
-      variant = 'danger'
-    } = opts;
-
-    const modal = document.getElementById('customConfirmModal');
-    const titleEl = document.getElementById('customConfirmTitle');
-    const msgEl = document.getElementById('customConfirmMessage');
-    const detailEl = document.getElementById('customConfirmDetail');
-    const iconWrap = document.getElementById('customConfirmIconWrap');
-    const iconEl = document.getElementById('customConfirmIcon');
-    const btnOk = document.getElementById('btnCustomConfirmOk');
-    const btnCancel = document.getElementById('btnCustomConfirmCancel');
-
-    if (!modal || !btnOk || !btnCancel) {
-      return Promise.resolve(window.confirm(message));
-    }
-
-    if (this._pendingConfirmResolve) {
-      this._pendingConfirmResolve(false);
-      this._pendingConfirmResolve = null;
-    }
-
-    if (titleEl) titleEl.textContent = title;
-    if (msgEl) msgEl.textContent = message;
-    if (detailEl) {
-      detailEl.textContent = detail;
-      detailEl.style.display = detail ? 'block' : 'none';
-    }
-
-    const iconName = variant === 'warning' ? 'alert-triangle' : (variant === 'primary' ? 'help-circle' : 'trash-2');
-    if (iconWrap) {
-      iconWrap.className = `confirm-modal-icon is-${variant}`;
-    }
-    if (iconEl) {
-      iconEl.setAttribute('data-lucide', iconName);
-    }
-
-    btnOk.textContent = confirmText;
-    btnCancel.textContent = cancelText;
-    btnOk.className = variant === 'danger' ? 'btn-danger-solid confirm-modal-ok' : 'btn-fastwork confirm-modal-ok';
-
-    this.refreshLucide();
-    modal.classList.add('active');
-    setTimeout(() => btnCancel.focus(), 20);
-
-    return new Promise((resolve) => {
-      this._pendingConfirmResolve = resolve;
-
-      const cleanup = (result) => {
-        modal.classList.remove('active');
-        btnOk.removeEventListener('click', onOk);
-        btnCancel.removeEventListener('click', onCancel);
-        modal.removeEventListener('click', onBackdrop);
-        document.removeEventListener('keydown', onKeydown);
-        if (this._pendingConfirmResolve === resolve) {
-          this._pendingConfirmResolve = null;
-        }
-        resolve(result);
-      };
-
-      const onOk = () => cleanup(true);
-      const onCancel = () => cleanup(false);
-      const onBackdrop = (e) => {
-        if (e.target === modal) cleanup(false);
-      };
-      const onKeydown = (e) => {
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          cleanup(false);
-        }
-      };
-
-      btnOk.addEventListener('click', onOk);
-      btnCancel.addEventListener('click', onCancel);
-      modal.addEventListener('click', onBackdrop);
-      document.addEventListener('keydown', onKeydown);
-    });
+  if (this._pendingConfirmResolve) {
+    this._pendingConfirmResolve(false);
+    this._pendingConfirmResolve = null;
   }
 
-  escapeHtml(str) {
-    if (!str) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
+  if (titleEl) titleEl.textContent = title;
+  if (msgEl) msgEl.textContent = message;
+  if (detailEl) {
+    detailEl.textContent = detail;
+    detailEl.style.display = detail ? 'block' : 'none';
   }
+
+  const iconName = variant === 'warning' ? 'alert-triangle' : (variant === 'primary' ? 'help-circle' : 'trash-2');
+  if (iconWrap) {
+    iconWrap.className = `confirm-modal-icon is-${variant}`;
+  }
+  if (iconEl) {
+    iconEl.setAttribute('data-lucide', iconName);
+  }
+
+  btnOk.textContent = confirmText;
+  btnCancel.textContent = cancelText;
+  btnOk.className = variant === 'danger' ? 'btn-danger-solid confirm-modal-ok' : 'btn-fastwork confirm-modal-ok';
+
+  this.refreshLucide();
+  modal.classList.add('active');
+  setTimeout(() => btnCancel.focus(), 20);
+
+  return new Promise((resolve) => {
+    this._pendingConfirmResolve = resolve;
+
+    const cleanup = (result) => {
+      modal.classList.remove('active');
+      btnOk.removeEventListener('click', onOk);
+      btnCancel.removeEventListener('click', onCancel);
+      modal.removeEventListener('click', onBackdrop);
+      document.removeEventListener('keydown', onKeydown);
+      if (this._pendingConfirmResolve === resolve) {
+        this._pendingConfirmResolve = null;
+      }
+      resolve(result);
+    };
+
+    const onOk = () => cleanup(true);
+    const onCancel = () => cleanup(false);
+    const onBackdrop = (e) => {
+      if (e.target === modal) cleanup(false);
+    };
+    const onKeydown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        cleanup(false);
+      }
+    };
+
+    btnOk.addEventListener('click', onOk);
+    btnCancel.addEventListener('click', onCancel);
+    modal.addEventListener('click', onBackdrop);
+    document.addEventListener('keydown', onKeydown);
+  });
+}
+
+escapeHtml(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
 }
 
 // Initialize Application
