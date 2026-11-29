@@ -2137,7 +2137,7 @@ class WaterFlowApp {
     this.renderDashboardRecentSales(filteredDailySales);
 
     // Performance Stats in Dashboard
-    this.renderDashboardPerformance(filteredDailySales, totalRevenue, netProfit);
+    this.renderDashboardPerformance(filteredDailySales, totalRevenue, netProfit, period);
 
     // Charts
     this.renderDashboardCharts(filteredDailySales, totalRevenue, materialCost, totalRentForPeriod, netProfit, period, { catIngredient, catPackaging, catStock, catFridgeDrink, catOther });
@@ -2251,7 +2251,10 @@ class WaterFlowApp {
     }
   }
 
-  renderDashboardPerformance(monthDailySales, totalRevenue, grossProfit) {
+  renderDashboardPerformance(monthDailySales, totalRevenue, grossProfit, period = null) {
+    if (!period) {
+      period = this.getDashboardPeriodFilter();
+    }
     const daysCount = monthDailySales.length;
     const avgSales = daysCount > 0 ? (totalRevenue / daysCount) : 0;
     const avgProfit = daysCount > 0 ? (grossProfit / daysCount) : 0;
@@ -2287,43 +2290,70 @@ class WaterFlowApp {
 
     if (statBestDay) statBestDay.textContent = bestDayStr;
 
-    // Render Top 5 Most Used Stock Items (เฉพาะน้ำขายในตู้ FRIDGE_DRINK)
+    // Render Top 5 Most Used Stock Items (เฉพาะน้ำขายในตู้ FRIDGE_DRINK ในช่วงเวลาที่เลือก)
     const topStockListElem = document.getElementById('dashTopStockItemsList');
     if (topStockListElem) {
       const logs = this.data.stockLogs || [];
       const stockItems = this.data.stockItems || [];
       const usageMap = {};
 
-      // Helper to check if item is a fridge drink (น้ำขายในตู้)
-      const isFridgeDrink = (name) => {
-        const lower = (name || '').toLowerCase();
-        const found = stockItems.find(s => s.name && s.name.toLowerCase() === lower);
-        if (found && found.category === 'FRIDGE_DRINK') return true;
-        return lower.includes('น้ำ') || lower.includes('นม') || lower.includes('ชา') || lower.includes('กาแฟ') ||
-          lower.includes('โค้ก') || lower.includes('แฟนต้า') || lower.includes('สไปรท์') || lower.includes('เครื่องดื่ม') ||
-          lower.includes('ลัง') || lower.includes('ขวด') || lower.includes('ยกลัง') || lower.includes('สำเร็จรูป');
+      // Helper to resolve current FRIDGE_DRINK stock item from log
+      const resolveFridgeDrinkItem = (log) => {
+        if (!log) return null;
+        let found = null;
+        if (log.itemId) {
+          found = stockItems.find(s => s && String(s.id) === String(log.itemId));
+        }
+        if (!found && log.itemName) {
+          const normName = this.normalizeProductName(log.itemName);
+          found = stockItems.find(s => s && s.name && this.normalizeProductName(s.name) === normName);
+        }
+        if (!found || found.category !== 'FRIDGE_DRINK') return null;
+        if (this.isItemUsedAsPackSellRawMaterial(found)) return null;
+        return found;
       };
 
-      // Tally from actual logs
+      // Tally from actual sale logs within the selected dashboard period
       logs.forEach(log => {
-        if (log.actionType === 'USE' && log.changeQty < 0 && isFridgeDrink(log.itemName)) {
-          const name = log.itemName;
-          const qty = Math.abs(log.changeQty);
-          if (!usageMap[name]) {
-            usageMap[name] = { name: name, qty: 0, unit: log.unit || 'ขวด', revenue: 0, profit: 0 };
-          }
-          usageMap[name].qty += qty;
+        if (!log || log.actionType !== 'USE' || !(Number(log.changeQty) < 0)) return;
+        const noteStr = String(log.note || '');
+        if (log.isReversal || noteStr.includes('คืนค่าจากการ') || noteStr.includes('ลบบิลซื้อ') || noteStr.includes('ปรับแก้บิลซื้อ')) {
+          return;
+        }
 
-          // ดึงยอดขายและกำไรจาก log
-          const parsed = this.parseProfitInfoFromLog(log);
-          if (parsed) {
-            usageMap[name].revenue += parsed.revenue || 0;
-            usageMap[name].profit += parsed.profit || 0;
-          }
+        const logDate = String(log.date || '').substring(0, 10);
+        if (period && period.mode !== 'all') {
+          if (!logDate || !period.matchSale({ date: logDate })) return;
+        }
+
+        const matchedItem = resolveFridgeDrinkItem(log);
+        if (!matchedItem) return;
+
+        const parsed = this.parseProfitInfoFromLog(log);
+        if (!log.isStockSale && parsed === null) return;
+
+        const key = matchedItem.id || matchedItem.name;
+        const qty = Math.abs(Number(log.changeQty) || 0);
+        if (qty <= 0) return;
+
+        if (!usageMap[key]) {
+          usageMap[key] = {
+            name: matchedItem.name,
+            qty: 0,
+            unit: matchedItem.unit || log.unit || 'ขวด',
+            revenue: 0,
+            profit: 0
+          };
+        }
+        usageMap[key].qty += qty;
+
+        if (parsed) {
+          usageMap[key].revenue += parsed.revenue || 0;
+          usageMap[key].profit += parsed.profit || 0;
         }
       });
 
-      let topItems = Object.values(usageMap).sort((a, b) => b.qty - a.qty);
+      let topItems = Object.values(usageMap).sort((a, b) => (b.qty - a.qty) || (b.revenue - a.revenue));
 
       if (topItems.length === 0) {
         topStockListElem.innerHTML = `
