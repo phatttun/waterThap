@@ -2150,6 +2150,9 @@ class WaterFlowApp {
     // Recent Daily Sales Table in Dashboard
     this.renderDashboardRecentSales(filteredDailySales);
 
+    // Category Sales Summary (น้ำในตู้ / ของแพ็คขาย / น้ำชง)
+    this.renderDashboardCategorySales(period);
+
     // Performance Stats in Dashboard
     this.renderDashboardPerformance(filteredDailySales, totalRevenue, netProfit, period);
 
@@ -2263,6 +2266,100 @@ class WaterFlowApp {
         `;
       }).join('');
     }
+  }
+
+  renderDashboardCategorySales(period = null) {
+    if (!period) {
+      period = this.getDashboardPeriodFilter();
+    }
+
+    const stockLogs = this.data.stockLogs || [];
+    const stockItems = this.data.stockItems || [];
+    const drinkSalesLogs = this.data.drinkSalesLogs || [];
+
+    const fridge = { revenue: 0, profit: 0, qty: 0 };
+    const pack = { revenue: 0, profit: 0, qty: 0 };
+    const brew = { revenue: 0, profit: 0, qty: 0 };
+
+    const resolveSellableStockItem = (log) => {
+      if (!log) return null;
+      let found = null;
+      if (log.itemId) {
+        found = stockItems.find(s => s && String(s.id) === String(log.itemId));
+      }
+      if (!found && log.itemName) {
+        const normName = this.normalizeProductName(log.itemName);
+        found = stockItems.find(s => s && s.name && this.normalizeProductName(s.name) === normName);
+      }
+      if (!found) return null;
+      if (found.category !== 'FRIDGE_DRINK' && found.category !== 'PACK_SELL') return null;
+      if (this.isItemUsedAsPackSellRawMaterial(found)) return null;
+      return found;
+    };
+
+    stockLogs.forEach(log => {
+      if (!log || log.actionType !== 'USE' || !(Number(log.changeQty) < 0)) return;
+      const noteStr = String(log.note || '');
+      if (log.isReversal || noteStr.includes('คืนค่าจากการ') || noteStr.includes('ลบบิลซื้อ') || noteStr.includes('ปรับแก้บิลซื้อ')) {
+        return;
+      }
+
+      const logDate = String(log.date || '').substring(0, 10);
+      if (period && period.mode !== 'all') {
+        if (!logDate || !period.matchSale({ date: logDate })) return;
+      }
+
+      const matchedItem = resolveSellableStockItem(log);
+      if (!matchedItem) return;
+
+      const parsed = this.parseProfitInfoFromLog(log);
+      if (!log.isStockSale && parsed === null) return;
+
+      const qty = Math.abs(Number(log.changeQty) || 0);
+      const rev = parsed ? (Number(parsed.revenue) || 0) : 0;
+      const prof = parsed ? (Number(parsed.profit) || 0) : 0;
+
+      if (matchedItem.category === 'FRIDGE_DRINK') {
+        fridge.qty += qty;
+        fridge.revenue += rev;
+        fridge.profit += prof;
+      } else if (matchedItem.category === 'PACK_SELL') {
+        pack.qty += qty;
+        pack.revenue += rev;
+        pack.profit += prof;
+      }
+    });
+
+    drinkSalesLogs.forEach(log => {
+      if (!log) return;
+      const logDate = String(log.date || '').substring(0, 10);
+      if (period && period.mode !== 'all') {
+        if (!logDate || !period.matchSale({ date: logDate })) return;
+      }
+      brew.qty += Number(log.totalSold) || 0;
+      brew.revenue += Number(log.totalRevenue) || 0;
+      brew.profit += Number(log.totalProfit) || 0;
+    });
+
+    const formatProfitSub = (qty, unit, profit) => {
+      const sign = profit >= 0 ? '+' : '-';
+      return `${qty.toLocaleString()} ${unit} • กำไร ${sign}${this.formatCurrency(Math.abs(profit))}`;
+    };
+
+    const fridgeRevEl = document.getElementById('dashSalesFridgeRevenue');
+    const fridgeSubEl = document.getElementById('dashSalesFridgeSub');
+    if (fridgeRevEl) fridgeRevEl.textContent = this.formatCurrency(fridge.revenue);
+    if (fridgeSubEl) fridgeSubEl.textContent = formatProfitSub(fridge.qty, 'ชิ้น', fridge.profit);
+
+    const packRevEl = document.getElementById('dashSalesPackRevenue');
+    const packSubEl = document.getElementById('dashSalesPackSub');
+    if (packRevEl) packRevEl.textContent = this.formatCurrency(pack.revenue);
+    if (packSubEl) packSubEl.textContent = formatProfitSub(pack.qty, 'แพ็ค', pack.profit);
+
+    const brewRevEl = document.getElementById('dashSalesBrewRevenue');
+    const brewSubEl = document.getElementById('dashSalesBrewSub');
+    if (brewRevEl) brewRevEl.textContent = this.formatCurrency(brew.revenue);
+    if (brewSubEl) brewSubEl.textContent = formatProfitSub(brew.qty, 'แก้ว', brew.profit);
   }
 
   renderDashboardPerformance(monthDailySales, totalRevenue, grossProfit, period = null) {

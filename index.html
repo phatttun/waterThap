@@ -299,6 +299,54 @@
             </div>
           </div>
 
+          <!-- Sales Breakdown Summary Card (น้ำในตู้ / ของแพ็คขาย / น้ำชง) -->
+          <div class="figma-pos-card mb-3" id="dashCategorySalesCard">
+            <div class="figma-card-header mb-2">
+              <div class="figma-card-title">
+                <i data-lucide="layers"></i>
+                <span>สรุปยอดขาย</span>
+              </div>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:0.6rem;">
+              <div
+                style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:var(--radius-sm); padding:0.65rem 0.75rem;">
+                <div
+                  style="font-size:0.76rem; font-weight:700; color:#0369a1; display:flex; align-items:center; gap:0.3rem;">
+                  <span>🧊</span>
+                  <span>น้ำในตู้</span>
+                </div>
+                <div class="font-bold" id="dashSalesFridgeRevenue"
+                  style="font-size:1.05rem; color:#0c4a6e; margin-top:0.2rem;">฿0</div>
+                <div id="dashSalesFridgeSub" style="font-size:0.72rem; color:#64748b; margin-top:0.15rem;">0 ชิ้น • กำไร
+                  +฿0</div>
+              </div>
+              <div
+                style="background:#fff7ed; border:1px solid #fed7aa; border-radius:var(--radius-sm); padding:0.65rem 0.75rem;">
+                <div
+                  style="font-size:0.76rem; font-weight:700; color:#c2410c; display:flex; align-items:center; gap:0.3rem;">
+                  <span>📦</span>
+                  <span>ของแพ็คขาย</span>
+                </div>
+                <div class="font-bold" id="dashSalesPackRevenue"
+                  style="font-size:1.05rem; color:#7c2d12; margin-top:0.2rem;">฿0</div>
+                <div id="dashSalesPackSub" style="font-size:0.72rem; color:#64748b; margin-top:0.15rem;">0 แพ็ค • กำไร
+                  +฿0</div>
+              </div>
+              <div
+                style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:var(--radius-sm); padding:0.65rem 0.75rem;">
+                <div
+                  style="font-size:0.76rem; font-weight:700; color:#15803d; display:flex; align-items:center; gap:0.3rem;">
+                  <span>🧋</span>
+                  <span>น้ำชง</span>
+                </div>
+                <div class="font-bold" id="dashSalesBrewRevenue"
+                  style="font-size:1.05rem; color:#14532d; margin-top:0.2rem;">฿0</div>
+                <div id="dashSalesBrewSub" style="font-size:0.72rem; color:#64748b; margin-top:0.15rem;">0 แก้ว • กำไร
+                  +฿0</div>
+              </div>
+            </div>
+          </div>
+
           <!-- Charts Accordion / Container -->
           <div class="figma-pos-card mb-3">
             <div class="figma-card-header mb-2">
@@ -3507,7 +3555,8 @@
             <span class="text-xs text-muted">กรอกราคาขายหลายรายการพร้อมกันเพื่อใช้คำนวณกำไร</span>
           </div>
         </div>
-        <button type="button" class="close-modal-btn" data-close="bulkSellingPriceModal" aria-label="ปิด">&times;</button>
+        <button type="button" class="close-modal-btn" data-close="bulkSellingPriceModal"
+          aria-label="ปิด">&times;</button>
       </div>
       <div class="modal-body" style="display:flex; flex-direction:column; gap:0.75rem;">
         <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
@@ -3515,8 +3564,7 @@
             <i data-lucide="search"
               style="position:absolute; left:10px; top:50%; transform:translateY(-50%); width:15px; height:15px; color:#94a3b8; pointer-events:none;"></i>
             <input type="text" id="bulkSellPriceSearch" class="form-input" placeholder="ค้นหาชื่อสินค้า..."
-              oninput="app.renderBulkSellingPriceList()"
-              style="height:38px; padding-left:32px; font-size:0.86rem;">
+              oninput="app.renderBulkSellingPriceList()" style="height:38px; padding-left:32px; font-size:0.86rem;">
           </div>
           <select id="bulkSellPriceCatFilter" class="form-input" onchange="app.renderBulkSellingPriceList()"
             style="width:auto; min-width:170px; height:38px; font-size:0.84rem; font-weight:600;">
