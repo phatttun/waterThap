@@ -5264,6 +5264,169 @@ class WaterFlowApp {
     this.renderRecipes();
   }
 
+  getRecipeFlavorIcon(recipe, isCup) {
+    const name = String(recipe?.name || '').toLowerCase();
+
+    // Custom SVG iced-cup builder with flavor-accurate colors & emblem
+    const makeDrinkSvg = ({ liquid, foam, cupStroke, straw, emblem }) => `
+      <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <path d="M19 4L21.5 2.5" stroke="${straw}" stroke-width="2" stroke-linecap="round"/>
+        <path d="M16.5 9L19 4" stroke="${straw}" stroke-width="2" stroke-linecap="round"/>
+        <path d="M8 10H24L22 26.5C21.85 27.6 20.9 28.5 19.8 28.5H12.2C11.1 28.5 10.15 27.6 10 26.5L8 10Z" fill="${liquid}" stroke="${cupStroke}" stroke-width="1.75" stroke-linejoin="round"/>
+        <path d="M8.4 13.5C10.5 12.2 13 14.5 16 13.5C19 12.5 21.5 14.2 23.6 13.2L24 10H8L8.4 13.5Z" fill="${foam}"/>
+        <path d="M7 10H25" stroke="${cupStroke}" stroke-width="2" stroke-linecap="round"/>
+        ${emblem || ''}
+      </svg>`;
+
+    if (name.includes('เผือก') || name.includes('taro')) {
+      return {
+        cls: 'flavor-taro',
+        html: makeDrinkSvg({
+          liquid: '#c084fc',
+          foam: '#f3e8ff',
+          cupStroke: '#7e22ce',
+          straw: '#9333ea',
+          emblem: '<circle cx="13.5" cy="23.5" r="1.4" fill="#6b21a8"/><circle cx="17.8" cy="24.2" r="1.4" fill="#6b21a8"/><circle cx="15.8" cy="20.8" r="1.2" fill="#7e22ce" opacity="0.7"/>'
+        })
+      };
+    }
+
+    if (name.includes('ชาเขียว') || name.includes('มัทฉะ') || name.includes('matcha') || name.includes('green tea')) {
+      return {
+        cls: 'flavor-matcha',
+        html: makeDrinkSvg({
+          liquid: '#4ade80',
+          foam: '#dcfce7',
+          cupStroke: '#15803d',
+          straw: '#16a34a',
+          emblem: '<path d="M16 17.5C13.8 18.2 13.2 20.5 14.5 22.2C16.2 21.8 17.8 20.2 16 17.5Z" fill="#15803d"/><path d="M16 17.5C17.8 18.5 18.4 20.5 17.2 22.2" stroke="#14532d" stroke-width="1.2" stroke-linecap="round"/>'
+        })
+      };
+    }
+
+    if (name.includes('โกโก้') || name.includes('ช็อก') || name.includes('ช็อค') || name.includes('cocoa') || name.includes('choco')) {
+      return {
+        cls: 'flavor-cocoa',
+        html: makeDrinkSvg({
+          liquid: '#92400e',
+          foam: '#fef3c7',
+          cupStroke: '#451a03',
+          straw: '#78350f',
+          emblem: '<ellipse cx="16" cy="21" rx="2.6" ry="1.8" transform="rotate(-25 16 21)" fill="#451a03"/><path d="M14.3 22.2C15.5 21 16.5 20.8 17.7 19.8" stroke="#d97706" stroke-width="1" stroke-linecap="round"/>'
+        })
+      };
+    }
+
+    if (name.includes('ชาไทย') || name.includes('ชาเย็น')) {
+      return {
+        cls: 'flavor-thaitea',
+        html: makeDrinkSvg({
+          liquid: '#fb923c',
+          foam: '#ffedd5',
+          cupStroke: '#c2410c',
+          straw: '#ea580c',
+          emblem: ''
+        })
+      };
+    }
+
+    if (name.includes('นมชมพู') || name.includes('นมเย็น') || name.includes('สตรอ')) {
+      return {
+        cls: 'flavor-pinkmilk',
+        html: makeDrinkSvg({
+          liquid: '#f472b6',
+          foam: '#fce7f3',
+          cupStroke: '#be185d',
+          straw: '#db2777',
+          emblem: ''
+        })
+      };
+    }
+
+    if (name.includes('เก๊กฮวย') || name.includes('chrysanthemum')) {
+      return {
+        cls: 'flavor-chrysanthemum',
+        html: makeDrinkSvg({
+          liquid: '#facc15',
+          foam: '#fef9c3',
+          cupStroke: '#a16207',
+          straw: '#ca8a04',
+          emblem: '<circle cx="16" cy="21" r="1.4" fill="#a16207"/><circle cx="16" cy="18.2" r="1.1" fill="#fef9c3"/><circle cx="16" cy="23.8" r="1.1" fill="#fef9c3"/><circle cx="13.2" cy="21" r="1.1" fill="#fef9c3"/><circle cx="18.8" cy="21" r="1.1" fill="#fef9c3"/>'
+        })
+      };
+    }
+
+    if (name.includes('พั้น') || name.includes('punch')) {
+      return {
+        cls: 'flavor-punch',
+        html: makeDrinkSvg({
+          liquid: '#fb7185',
+          foam: '#ffe4e6',
+          cupStroke: '#be123c',
+          straw: '#e11d48',
+          emblem: '<circle cx="14.5" cy="21.5" r="2.1" fill="#be123c"/><circle cx="18.2" cy="19.5" r="1.6" fill="#f97316"/><path d="M14.5 19.4C15.2 18.2 16.5 17.8 17.5 18" stroke="#15803d" stroke-width="1.2" stroke-linecap="round"/>'
+        })
+      };
+    }
+
+    if (name.includes('นมสด') || name.includes('นม') || name.includes('milk')) {
+      return {
+        cls: 'flavor-milk',
+        html: makeDrinkSvg({
+          liquid: '#f0f9ff',
+          foam: '#ffffff',
+          cupStroke: '#0284c7',
+          straw: '#0ea5e9',
+          emblem: '<path d="M16 17.5C16 17.5 13.5 20.5 13.5 22.2C13.5 23.6 14.6 24.7 16 24.7C17.4 24.7 18.5 23.6 18.5 22.2C18.5 20.5 16 17.5 16 17.5Z" fill="#bae6fd" stroke="#0284c7" stroke-width="1.2"/>'
+        })
+      };
+    }
+
+    if (name.includes('เก๊กฮวย') || name.includes('chrysanthemum')) {
+      return {
+        cls: 'flavor-chrysanthemum',
+        html: makeDrinkSvg({
+          liquid: '#facc15',
+          foam: '#fef9c3',
+          cupStroke: '#a16207',
+          straw: '#ca8a04',
+          emblem: '<circle cx="16" cy="21" r="1.4" fill="#a16207"/><circle cx="16" cy="18.2" r="1.1" fill="#fef9c3"/><circle cx="16" cy="23.8" r="1.1" fill="#fef9c3"/><circle cx="13.2" cy="21" r="1.1" fill="#fef9c3"/><circle cx="18.8" cy="21" r="1.1" fill="#fef9c3"/>'
+        })
+      };
+    }
+
+    if (name.includes('พั้น') || name.includes('punch')) {
+      return {
+        cls: 'flavor-punch',
+        html: makeDrinkSvg({
+          liquid: '#fb7185',
+          foam: '#ffe4e6',
+          cupStroke: '#be123c',
+          straw: '#e11d48',
+          emblem: '<circle cx="14.5" cy="21.5" r="2.1" fill="#be123c"/><circle cx="18.2" cy="19.5" r="1.6" fill="#f97316"/><path d="M14.5 19.4C15.2 18.2 16.5 17.8 17.5 18" stroke="#15803d" stroke-width="1.2" stroke-linecap="round"/>'
+        })
+      };
+    }
+
+    if (name.includes('นมสด') || name.includes('นม') || name.includes('milk')) {
+      return {
+        cls: 'flavor-milk',
+        html: makeDrinkSvg({
+          liquid: '#f0f9ff',
+          foam: '#ffffff',
+          cupStroke: '#0284c7',
+          straw: '#0ea5e9',
+          emblem: '<path d="M16 17.5C16 17.5 13.5 20.5 13.5 22.2C13.5 23.6 14.6 24.7 16 24.7C17.4 24.7 18.5 23.6 18.5 22.2C18.5 20.5 16 17.5 16 17.5Z" fill="#bae6fd" stroke="#0284c7" stroke-width="1.2"/>'
+        })
+      };
+    }
+
+    return {
+      cls: isCup ? 'cup' : 'jar',
+      html: isCup ? '🥤' : '🏺'
+    };
+  }
+
   renderRecipes() {
     this.syncRecipesWithExpenses();
     const container = document.getElementById('recipesGridContainer');
@@ -5367,13 +5530,15 @@ class WaterFlowApp {
 
       const ingredientsList = recipe.ingredients || [];
 
+      const flavorIcon = this.getRecipeFlavorIcon(recipe, isCup);
+
       return `
         <div class="figma-recipe-card ${isCup ? 'mode-cup' : 'mode-jar'}">
           <!-- Card Top Row -->
           <div class="frc-top">
             <div class="frc-left">
-              <div class="frc-avatar ${isCup ? 'cup' : 'jar'}">
-                ${isCup ? '🥤' : '🏺'}
+              <div class="frc-avatar ${flavorIcon.cls}">
+                ${flavorIcon.html}
               </div>
               <div class="frc-name-wrap">
                 <div class="frc-tags-row">

@@ -5885,6 +5885,52 @@ body {
   color: var(--primary);
 }
 
+.frc-avatar svg {
+  width: 28px;
+  height: 28px;
+  display: block;
+}
+
+.frc-avatar.flavor-taro {
+  background: #faf5ff;
+  border: 1px solid #e9d5ff;
+}
+
+.frc-avatar.flavor-matcha {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+}
+
+.frc-avatar.flavor-cocoa {
+  background: #fdf6ef;
+  border: 1px solid #e7cfb8;
+}
+
+.frc-avatar.flavor-thaitea {
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+}
+
+.frc-avatar.flavor-pinkmilk {
+  background: #fdf2f8;
+  border: 1px solid #fbcfe8;
+}
+
+.frc-avatar.flavor-chrysanthemum {
+  background: #fefce8;
+  border: 1px solid #fef08a;
+}
+
+.frc-avatar.flavor-punch {
+  background: #fff1f2;
+  border: 1px solid #fecdd3;
+}
+
+.frc-avatar.flavor-milk {
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+}
+
 .frc-name-wrap {
   display: flex;
   flex-direction: column;
