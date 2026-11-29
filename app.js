@@ -861,12 +861,12 @@ class WaterFlowApp {
   }
 
   // ลบช่วงปิดเทอม
-  removeVacationPeriod(periodId) {
+  async removeVacationPeriod(periodId) {
     if (!this.data.shopSettings || !Array.isArray(this.data.shopSettings.vacationPeriods)) return;
     const period = this.data.shopSettings.vacationPeriods.find(p => p.id === periodId);
     const pName = period ? period.name : 'ช่วงปิดเทอม';
 
-    if (confirm(`คุณต้องการลบ "${pName}" ออกใช่หรือไม่?`)) {
+    if (await this.showConfirm({ message: `คุณต้องการลบ "${pName}" ออกใช่หรือไม่?` })) {
       this.data.shopSettings.vacationPeriods = this.data.shopSettings.vacationPeriods.filter(p => p.id !== periodId);
 
       // ถ้ายกเลิกตัวที่กำลังแก้ไขอยู่ ให้รีเซ็ตฟอร์ม
@@ -3474,8 +3474,8 @@ class WaterFlowApp {
     document.getElementById('dailyFormRevenue')?.focus();
   }
 
-  deleteDailyRecord(id) {
-    if (confirm('คุณต้องการลบรายการยอดขายของวันนี้ใช่หรือไม่?')) {
+  async deleteDailyRecord(id) {
+    if (await this.showConfirm({ message: 'คุณต้องการลบรายการยอดขายของวันนี้ใช่หรือไม่?' })) {
       this.data.dailySales = this.data.dailySales.filter(d => d.id !== id);
       this.saveData();
       this.showToast('ลบรายการยอดขายแล้ว', 'info');
@@ -4055,8 +4055,8 @@ class WaterFlowApp {
     this.renderExpenses();
   }
 
-  deleteExpense(expId) {
-    if (confirm('คุณต้องการลบรายการค่าใช้จ่ายนี้ใช่หรือไม่?')) {
+  async deleteExpense(expId) {
+    if (await this.showConfirm({ message: 'คุณต้องการลบรายการค่าใช้จ่ายนี้ใช่หรือไม่?' })) {
       const exp = (this.data.expenses || []).find(e => e.id === expId);
       if (exp) {
         this.removeExpenseFromStock(exp);
@@ -4074,7 +4074,7 @@ class WaterFlowApp {
     }
   }
 
-  deleteExpenseGroup(groupKey) {
+  async deleteExpenseGroup(groupKey) {
     const billsToDelete = (this.data.expenses || []).filter(exp => {
       const normTitle = this.normalizeProductName(exp.title);
       const k = normTitle || (exp.stockItemId ? `stk:${exp.stockItemId}` : `id:${exp.id}`);
@@ -4084,10 +4084,10 @@ class WaterFlowApp {
 
     const title = billsToDelete[0].title || 'รายการนี้';
     const msg = billsToDelete.length > 1
-      ? `คุณต้องการลบ "${title}" และบิลทั้งหมด ${billsToDelete.length} รายการ (รวมถึงหักยอดออกจากสต๊อก) ใช่หรือไม่?`
-      : `คุณต้องการลบรายการ "${title}" (รวมถึงหักยอดออกจากสต๊อก) ใช่หรือไม่?`;
+      ? `คุณต้องการลบ "${title}" และบิลทั้งหมด ${billsToDelete.length} รายการ ใช่หรือไม่?`
+      : `คุณต้องการลบรายการ "${title}" ใช่หรือไม่?`;
 
-    if (!confirm(msg)) return;
+    if (!(await this.showConfirm({ message: msg, detail: 'ยอดสต๊อกที่เชื่อมโยงจะถูกหักออกตามรายการที่ลบ' }))) return;
 
     const deleteIds = new Set(billsToDelete.map(b => String(b.id)));
     billsToDelete.forEach(exp => this.removeExpenseFromStock(exp));
@@ -4557,8 +4557,8 @@ class WaterFlowApp {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  deleteSavedProduct(id) {
-    if (confirm('คุณต้องการลบรายการสินค้านี้ออกจากเมนูขายใช่หรือไม่?')) {
+  async deleteSavedProduct(id) {
+    if (await this.showConfirm({ message: 'คุณต้องการลบรายการสินค้านี้ออกจากเมนูขายใช่หรือไม่?' })) {
       this.data.savedProducts = (this.data.savedProducts || []).filter(p => p.id !== id);
       this.saveData();
       this.renderSavedProducts();
@@ -5460,8 +5460,8 @@ class WaterFlowApp {
     this.refreshLucide();
   }
 
-  deleteRecipe(recipeId) {
-    if (confirm('คุณต้องการลบสูตรชงน้ำนี้ใช่หรือไม่?')) {
+  async deleteRecipe(recipeId) {
+    if (await this.showConfirm({ message: 'คุณต้องการลบสูตรชงน้ำนี้ใช่หรือไม่?' })) {
       this.data.recipes = this.data.recipes.filter(r => r.id !== recipeId);
       this.saveData();
       this.showToast('ลบสูตรชงน้ำแล้ว', 'info');
@@ -10686,13 +10686,19 @@ class WaterFlowApp {
     this.showToast(`อัปเดตวันที่ประวัติ "${log.itemName}" เป็น ${this.formatThaiDate(newDate)} แล้ว`, 'success');
   }
 
-  clearStockHistory() {
+  async clearStockHistory() {
     if (!this.data.stockLogs || this.data.stockLogs.length === 0) {
       this.showToast('ไม่มีประวัติการบันทึกให้ล้าง', 'info');
       return;
     }
 
-    if (confirm('คุณต้องการล้างประวัติการเบิก-ตัดสต๊อกทั้งหมดใช่หรือไม่? (ยอดสต๊อกปัจจุบันจะไม่ถูกลบ)')) {
+    if (await this.showConfirm({
+      title: 'ล้างประวัติการเบิก-ตัดสต๊อก',
+      message: 'คุณต้องการล้างประวัติการเบิก-ตัดสต๊อกทั้งหมดใช่หรือไม่?',
+      detail: 'ยอดสต๊อกคงเหลือปัจจุบันจะไม่ถูกลบ',
+      confirmText: 'ล้างประวัติ',
+      variant: 'warning'
+    })) {
       this.data.stockLogs = [];
       this.saveData();
       this.renderStockHistory();
@@ -11344,10 +11350,10 @@ class WaterFlowApp {
     }
   }
 
-  deleteStockItem(itemId) {
+  async deleteStockItem(itemId) {
     const item = (this.data.stockItems || []).find(x => x.id === itemId);
     if (!item) return;
-    if (confirm(`คุณต้องการลบ "${item.name}" ออกจากสต๊อกใช่หรือไม่?`)) {
+    if (await this.showConfirm({ message: `คุณต้องการลบ "${item.name}" ออกจากสต๊อกใช่หรือไม่?` })) {
       this.data.stockItems = this.data.stockItems.filter(x => x.id !== itemId);
 
       // ปลดการเชื่อมโยง stockItemId ใน expenses (คงประวัติค่าใช้จ่ายไว้ แต่ไม่ผูกกับสต๊อกนี้อีก)
@@ -12624,9 +12630,7 @@ class WaterFlowApp {
     if (btnAll) btnAll.style.display = selectedDate ? 'inline-flex' : 'none';
     if (btnToday) {
       const isTodayActive = selectedDate === todayStr;
-      btnToday.style.background = isTodayActive ? 'var(--primary)' : '';
-      btnToday.style.color = isTodayActive ? '#ffffff' : '';
-      btnToday.style.borderColor = isTodayActive ? 'var(--primary)' : '';
+      btnToday.classList.toggle('is-active', isTodayActive);
     }
 
     let filteredLogs = selectedDate
@@ -12872,8 +12876,11 @@ class WaterFlowApp {
     this.showToast('ยกเลิกการแก้ไขแล้ว', 'info');
   }
 
-  deletePackSellLog(logId) {
-    if (!confirm('คุณต้องการลบประวัติของแพ็คขายรายการนี้ใช่หรือไม่? (ยอดสต๊อกที่เติมจากรายการนี้จะถูกหักออก)')) return;
+  async deletePackSellLog(logId) {
+    if (!(await this.showConfirm({
+      message: 'คุณต้องการลบประวัติของแพ็คขายรายการนี้ใช่หรือไม่?',
+      detail: 'ยอดสต๊อกที่เติมจากรายการนี้จะถูกหักออก'
+    }))) return;
     if (!Array.isArray(this.data.packSellLogs)) return;
     const target = this.data.packSellLogs.find(l => l && l.id === logId);
     if (target && target.stockItemId && Array.isArray(this.data.stockItems)) {
@@ -13036,9 +13043,11 @@ class WaterFlowApp {
   renderDsCupSizeCards() {
     const container = document.getElementById('dsCupSizeCards');
     if (!container) return;
+    const countBadge = document.getElementById('dsCupConfigCountBadge');
+    if (countBadge) countBadge.textContent = `${(this.dsCupSizes || []).length} ขนาด`;
     const pkgOptions = this.getDsPackagingOptions();
 
-    const makePkgRow = (cupId, field, selectedId, icon, label) => {
+    const makePkgRow = (cupId, field, selectedId, iconName, label) => {
       const resolved = this.resolveLatestDsPackagingOption(pkgOptions, selectedId);
       const effectiveId = resolved ? resolved.id : selectedId;
       const isOpen = this._openDsPkgPanel && this._openDsPkgPanel.cupId === cupId && this._openDsPkgPanel.field === field;
@@ -13049,16 +13058,16 @@ class WaterFlowApp {
         <div class="ds-pkg-slot ${isOpen ? 'is-open' : ''}" data-cup-id="${cupId}" data-field="${field}">
           <button type="button" class="ds-pkg-slot-trigger" onclick="app.toggleDsPkgPanel('${cupId}', '${field}')">
             <div class="ds-pkg-slot-left">
-              <span class="ds-pkg-slot-icon">${icon}</span>
+              <i data-lucide="${iconName}" class="ds-pkg-slot-icon"></i>
               <span class="ds-pkg-slot-name">${label}</span>
             </div>
             <div class="ds-pkg-slot-value">
               ${resolved ? `
                 <span class="ds-pkg-val-title">${this.escapeHtml(selectedTitle)}</span>
                 <span class="ds-pkg-val-price">${this.escapeHtml(selectedPrice)}</span>
-              ` : `<span class="ds-pkg-val-empty">ยังไม่ได้เลือก</span>`}
+              ` : `<span class="ds-pkg-val-empty">ยังไม่เลือก</span>`}
             </div>
-            <span class="ds-pkg-slot-action">${isOpen ? 'ปิด ▴' : (resolved ? 'เปลี่ยน ▾' : 'เลือก ▾')}</span>
+            <span class="ds-pkg-slot-action">${isOpen ? 'ปิด' : (resolved ? 'เปลี่ยน' : 'เลือก')}</span>
           </button>
           ${isOpen ? this.renderDsPkgInlinePanel(cupId, field, effectiveId, label, pkgOptions) : ''}
         </div>
@@ -13105,13 +13114,13 @@ class WaterFlowApp {
             <div class="ds-pkg-fields" id="dsPkgFields${cupId}">
               ${cfg.bundled ? `
                 <div class="ds-pkg-accordion-list">
-                  ${makePkgRow(cupId, 'bundledExpId', cfg.bundledExpId, '📦', 'ชุดบรรจุภัณฑ์')}
+                  ${makePkgRow(cupId, 'bundledExpId', cfg.bundledExpId, 'package', 'ชุดบรรจุภัณฑ์')}
                 </div>
               ` : `
                 <div class="ds-pkg-accordion-list">
-                  ${makePkgRow(cupId, 'cupExpId', cfg.cupExpId, '🥤', 'แก้ว')}
-                  ${makePkgRow(cupId, 'lidExpId', cfg.lidExpId, '🔵', 'ฝา')}
-                  ${makePkgRow(cupId, 'strawExpId', cfg.strawExpId, '🥢', 'หลอด')}
+                  ${makePkgRow(cupId, 'cupExpId', cfg.cupExpId, 'cup-soda', 'แก้ว')}
+                  ${makePkgRow(cupId, 'lidExpId', cfg.lidExpId, 'disc', 'ฝา')}
+                  ${makePkgRow(cupId, 'strawExpId', cfg.strawExpId, 'minus', 'หลอด')}
                 </div>
               `}
             </div>
@@ -13364,11 +13373,11 @@ class WaterFlowApp {
     this.showToast(`เพิ่มแก้ว ${oz} oz${effectiveLabel ? ` (${effectiveLabel})` : ''} เรียบร้อยแล้ว`, 'success');
   }
 
-  removeDsCupSize(cupId) {
+  async removeDsCupSize(cupId) {
     if (this.dsCupSizes.length <= 1) return;
     const target = this.dsCupSizes.find(s => String(s.id || s.oz) === String(cupId));
     const desc = target ? `${target.oz} oz${target.label ? ` (${target.label})` : ''}` : cupId;
-    if (!confirm(`ต้องการลบแก้ว ${desc} ออกจากรายการหรือไม่?`)) return;
+    if (!(await this.showConfirm({ message: `ต้องการลบแก้ว ${desc} ออกจากรายการหรือไม่?` }))) return;
     this.data.dsCupSizes = this.dsCupSizes.filter(s => String(s.id || s.oz) !== String(cupId));
     this.dsCupSizes = this.data.dsCupSizes;
     this.saveData();
@@ -13469,9 +13478,9 @@ class WaterFlowApp {
     const cost = this.getDsPackagingCostPerCup(sizeOz);
     const cfg = this.dsPackagingConfig[sizeOz];
     if (cost > 0) {
-      el.innerHTML = `📦 ต้นทุนบรรจุภัณฑ์/แก้ว: <strong style="color:#dc2626;">฿${cost.toFixed(2)}</strong> | น้ำ/แก้ว: <strong>${cfg.mlPerCup} ml</strong>`;
+      el.innerHTML = `บรรจุภัณฑ์ <strong class="text-danger">฿${cost.toFixed(2)}</strong>/แก้ว · น้ำ <strong>${cfg.mlPerCup} ml</strong>`;
     } else {
-      el.innerHTML = `<span style="color:#94a3b8;">ยังไม่ได้เลือกบรรจุภัณฑ์</span> | น้ำ/แก้ว: <strong>${cfg.mlPerCup} ml</strong>`;
+      el.innerHTML = `<span class="text-muted">ยังไม่เลือกบรรจุภัณฑ์</span> · น้ำ <strong>${cfg.mlPerCup} ml</strong>`;
     }
   }
 
@@ -13480,13 +13489,20 @@ class WaterFlowApp {
     const container = document.getElementById('dsRecipeInlineList');
     if (!container) return;
 
+    const selectedBadge = document.getElementById('dsSelectedRecipeBadge');
+    const selectedCount = this.drinkSalesSelectedRecipeIds ? this.drinkSalesSelectedRecipeIds.size : 0;
+    if (selectedBadge) {
+      selectedBadge.textContent = selectedCount > 0 ? `เลือกแล้ว ${selectedCount} สูตร` : 'เลือกได้หลายสูตร';
+      selectedBadge.classList.toggle('is-primary', selectedCount > 0);
+    }
+
     const recipes = (this.data.recipes || []).filter(r => {
       const mode = r.mode || (r.yieldCups === 1 && (!r.jarLiters || r.jarLiters <= 0.5) ? 'cup' : 'jar');
       return mode !== 'cup';
     });
 
     if (recipes.length === 0) {
-      container.innerHTML = '<div style="text-align:center; color:#94a3b8; padding:1rem; font-size:0.85rem;">ไม่พบสูตรน้ำประเภทโหล/ถัง กรุณาเพิ่มสูตรน้ำในหน้า "สูตรชงน้ำ" ก่อน</div>';
+      container.innerHTML = '<div class="ds-empty-inline">ยังไม่มีสูตรน้ำประเภทโหล/ถัง กรุณาเพิ่มสูตรในหน้า "สูตรชงน้ำ"</div>';
       return;
     }
 
@@ -13494,21 +13510,23 @@ class WaterFlowApp {
       const jarCost = this.calculateRecipeJarCost(recipe);
       const unitCost = this.calculateRecipeUnitCost(recipe);
       const jarL = parseFloat(recipe.jarLiters) || 5;
-      const yieldCups = parseInt(recipe.yieldCups) || 24;
       const isSelected = this.drinkSalesSelectedRecipeIds && this.drinkSalesSelectedRecipeIds.has(String(recipe.id));
       const selectedClass = isSelected ? ' ds-recipe-card-selected' : '';
       return `
-        <div class="ds-recipe-card${selectedClass}" data-recipe-id="${recipe.id}" onclick="app.toggleDsRecipe('${recipe.id}')">
-          <div class="ds-recipe-card-check">${isSelected ? '✅' : '⬜'}</div>
+        <button type="button" class="ds-recipe-card${selectedClass}" data-recipe-id="${recipe.id}" onclick="app.toggleDsRecipe('${recipe.id}')">
+          <span class="ds-recipe-card-check">
+            <i data-lucide="${isSelected ? 'check-circle-2' : 'circle'}"></i>
+          </span>
           <div class="ds-recipe-card-info">
             <div class="ds-recipe-card-name">${this.escapeHtml(recipe.name || 'ไม่ระบุ')}</div>
             <div class="ds-recipe-card-detail">
-              ทุน ฿${jarCost.toFixed(1)}/โหล (${jarL}L) → ฿${unitCost.toFixed(2)}/แก้ว (${yieldCups} แก้ว)
+              ฿${unitCost.toFixed(2)}/แก้ว · โหล ${jarL}L (฿${jarCost.toFixed(0)})
             </div>
           </div>
-        </div>
+        </button>
       `;
     }).join('');
+    this.refreshLucide();
   }
 
   toggleDsRecipe(recipeId) {
@@ -13672,92 +13690,69 @@ class WaterFlowApp {
     const resultSection = document.getElementById('drinkSalesResultSection');
     if (resultSection) resultSection.style.display = 'block';
 
-    const profitColor = grandProfit >= 0 ? '#16a34a' : '#dc2626';
+    const isProfit = grandProfit >= 0;
+    const profitClass = isProfit ? 'is-profit' : 'is-loss';
+    const profitSign = isProfit ? '+' : '';
 
-    // Per-size breakdown HTML
+    // Per-size breakdown HTML (compact rows)
     const sizeBreakdownHtml = perSizeBreakdown.filter(b => b.sold > 0).map(b => `
-      <div style="padding:0.5rem 0.75rem; background:#f8fafc; border-radius:8px; border:1px solid #e2e8f0; margin-bottom:0.4rem;">
-        <div style="font-weight:600; font-size:0.85rem;">${b.sizeOz} oz${b.label ? ` (${this.escapeHtml(b.label)})` : ''} — ขาย ${b.sold} แก้ว × ฿${b.price}</div>
-        <div style="font-size:0.78rem; color:#64748b; display:flex; gap:0.8rem; flex-wrap:wrap; margin-top:0.2rem;">
-          <span>น้ำ/แก้ว: ฿${b.waterCostPerCup.toFixed(2)} (${b.mlPerCup}ml)</span>
-          <span>📦 บรรจุภัณฑ์/แก้ว: ฿${b.pkgCostPerCup.toFixed(2)}</span>
-          <span>ทุนรวม/แก้ว: <strong style="color:#dc2626;">฿${b.totalCostPerCup.toFixed(2)}</strong></span>
+      <div class="ds-res-size-row">
+        <div class="ds-res-size-left">
+          <span class="ds-size-pill">${b.sizeOz} oz</span>
+          <div>
+            <div class="ds-res-size-title">${b.sold} แก้ว × ฿${b.price}${b.label ? ` · ${this.escapeHtml(b.label)}` : ''}</div>
+            <div class="ds-res-size-sub">น้ำ ฿${b.waterCostPerCup.toFixed(2)} + บรรจุภัณฑ์ ฿${b.pkgCostPerCup.toFixed(2)} = ทุน ฿${b.totalCostPerCup.toFixed(2)}/แก้ว</div>
+          </div>
         </div>
-        <div style="font-size:0.78rem; display:flex; gap:0.8rem; margin-top:0.15rem;">
-          <span>รายรับ: <strong class="text-primary">฿${b.revenue.toFixed(0)}</strong></span>
-          <span>ทุนรวม: <strong style="color:#dc2626;">฿${b.totalCostSize.toFixed(2)}</strong></span>
-          <span>กำไร: <strong style="color:${b.profitSize >= 0 ? '#16a34a' : '#dc2626'};">฿${b.profitSize.toFixed(2)}</strong></span>
+        <div class="ds-res-size-right">
+          <div class="ds-res-size-rev">฿${b.revenue.toFixed(0)}</div>
+          <div class="ds-res-size-profit ${b.profitSize >= 0 ? 'text-green' : 'text-danger'}">${b.profitSize >= 0 ? '+' : ''}฿${b.profitSize.toFixed(2)}</div>
         </div>
       </div>
     `).join('');
 
-    // Recipe breakdown HTML
-    const recipeBreakdownHtml = recipeDetails.map(r => `
-      <div style="padding:0.4rem 0.75rem; background:#fefce8; border-radius:8px; border:1px solid #fde68a; margin-bottom:0.3rem; font-size:0.8rem;">
-        <strong>${this.escapeHtml(r.name)}</strong> — ทุนโหล ฿${r.jarCost.toFixed(1)} (${r.jarLiters}L) | ฿${r.costPerMl.toFixed(4)}/ml
-      </div>
+    // Recipe batch chips
+    const batchChipsHtml = perRecipeBatch.map(r => `
+      <span class="ds-res-batch-chip">${this.escapeHtml(r.name)} <strong>${r.batches}×${r.jarLiters}L</strong></span>
     `).join('');
 
     document.getElementById('dsResultContent').innerHTML = `
-      <div class="pack-sell-result-grid">
-        <div class="pack-sell-result-card cost-card">
-          <div class="pack-sell-result-title">📊 สรุปยอดขาย & ต้นทุน</div>
-          <div class="pack-sell-result-row">
-            <span>จำนวนแก้วที่ขายได้</span>
-            <strong>${totalSold} แก้ว</strong>
-          </div>
-          <div class="pack-sell-result-row">
-            <span>รายรับรวม</span>
-            <strong class="text-primary">฿${totalRevenue.toFixed(2)}</strong>
-          </div>
-          <div class="pack-sell-result-row">
-            <span>💧 ต้นทุนน้ำรวม</span>
-            <strong style="color:#dc2626;">฿${grandTotalWaterCost.toFixed(2)}</strong>
-          </div>
-          <div class="pack-sell-result-row">
-            <span>📦 ต้นทุนบรรจุภัณฑ์รวม</span>
-            <strong style="color:#dc2626;">฿${grandTotalPkgCost.toFixed(2)}</strong>
-          </div>
-          <div class="pack-sell-result-row highlight">
-            <span>ต้นทุนรวมทั้งหมด</span>
-            <strong style="color:#dc2626;">฿${grandTotalCost.toFixed(2)}</strong>
-          </div>
-          <div class="pack-sell-result-row">
-            <span>ต้นทุนเฉลี่ย/แก้ว</span>
-            <strong style="color:#dc2626;">฿${avgCostPerCup.toFixed(2)}</strong>
-          </div>
+      <!-- Top KPI Grid -->
+      <div class="ds-res-kpi-grid">
+        <div class="ds-res-kpi is-hero ${profitClass}">
+          <span class="ds-res-kpi-lbl">กำไรสุทธิ</span>
+          <strong class="ds-res-kpi-val">${profitSign}฿${grandProfit.toFixed(2)}</strong>
+          <span class="ds-res-kpi-sub">เฉลี่ย ${profitSign}฿${profitPerCup.toFixed(2)}/แก้ว</span>
         </div>
-
-        <div class="pack-sell-result-card profit-card">
-          <div class="pack-sell-result-title">💰 กำไร</div>
-          <div class="pack-sell-result-row">
-            <span>กำไรเฉลี่ยต่อแก้ว</span>
-            <strong style="color:${profitColor};">฿${profitPerCup.toFixed(2)}</strong>
-          </div>
-          <div class="pack-sell-result-row highlight-total">
-            <span>🎯 กำไรรวมทั้งหมด</span>
-            <strong style="color:${profitColor}; font-size:1.1rem;">฿${grandProfit.toFixed(2)}</strong>
-          </div>
+        <div class="ds-res-kpi">
+          <span class="ds-res-kpi-lbl">รายรับรวม (${totalSold} แก้ว)</span>
+          <strong class="ds-res-kpi-val text-primary">฿${totalRevenue.toFixed(0)}</strong>
+          <span class="ds-res-kpi-sub">ทุนเฉลี่ย ฿${avgCostPerCup.toFixed(2)}/แก้ว</span>
+        </div>
+        <div class="ds-res-kpi">
+          <span class="ds-res-kpi-lbl">ต้นทุนรวม</span>
+          <strong class="ds-res-kpi-val text-danger">฿${grandTotalCost.toFixed(2)}</strong>
+          <span class="ds-res-kpi-sub">น้ำ ฿${grandTotalWaterCost.toFixed(2)} · บรรจุภัณฑ์ ฿${grandTotalPkgCost.toFixed(2)}</span>
         </div>
       </div>
 
-      <div style="margin-top:0.75rem;">
-        <div style="font-weight:700; font-size:0.9rem; margin-bottom:0.4rem;">📋 แยกตามขนาดแก้ว</div>
-        ${sizeBreakdownHtml}
+      <!-- Size Breakdown -->
+      <div class="ds-res-section">
+        <div class="ds-res-section-title">แยกตามขนาดแก้ว</div>
+        <div class="ds-res-size-list">
+          ${sizeBreakdownHtml}
+        </div>
       </div>
 
-      <div style="margin-top:0.75rem;">
-        <div style="font-weight:700; font-size:0.9rem; margin-bottom:0.4rem;">🏺 สูตรน้ำที่เลือก (${recipeDetails.length} สูตร) — เฉลี่ย ฿${avgCostPerMl.toFixed(4)}/ml</div>
-        ${recipeBreakdownHtml}
-      </div>
-
-      <div style="margin-top:0.75rem; padding:0.6rem 0.8rem; background:#f0fdf4; border-radius:8px; border:1px solid #bbf7d0; font-size:0.82rem; line-height:1.5;">
-        🫙 <strong>การใช้น้ำ & โหลที่ชง (คำนวณอัตโนมัติ):</strong><br>
-        • ใช้น้ำตามจำนวนแก้วที่ขายได้: <strong>${totalWaterNeededLiters.toFixed(2)} ลิตร</strong> (${totalWaterNeededMl.toLocaleString()} ml)<br>
-        • โหลที่ต้องชง (แบ่งเท่าตามสูตร ${recipeDetails.length} สูตร, สูตรละ ~${waterPerRecipeLiters.toFixed(1)}L):<br>
-        ${perRecipeBatch.map(r => `&nbsp;&nbsp;- ${this.escapeHtml(r.name)}: <strong>${r.batches} โหล</strong> (ถัง ${r.jarLiters}L × ${r.batches} = ${r.prepared}L)`).join('<br>')}<br>
-        • ชงรวม: <strong>${batchCount} โหล</strong> (${totalPreparedLiters.toFixed(1)} ลิตร)<br>
-        • ปริมาณน้ำเหลือคงค้างในโหล: <strong>${batchLeftover.toFixed(2)} ลิตร</strong> (${(batchLeftover * 1000).toFixed(0)} ml) สามารถขายต่อรอบถัดไปได้
+      <!-- Water & Batch Summary -->
+      <div class="ds-res-section ds-res-water-box">
+        <div class="ds-res-water-head">
+          <span>ปริมาณน้ำ &amp; โหลที่ชง</span>
+          <span class="ds-res-water-stats">ชง <strong>${batchCount} โหล</strong> (${totalPreparedLiters.toFixed(1)}L) · ใช้จริง <strong>${totalWaterNeededLiters.toFixed(2)}L</strong> · เหลือ <strong class="text-primary">${batchLeftover.toFixed(2)}L</strong></span>
+        </div>
+        <div class="ds-res-batch-chips">
+          ${batchChipsHtml}
+        </div>
       </div>
     `;
     this.refreshLucide();
@@ -14010,9 +14005,7 @@ class WaterFlowApp {
     if (btnAll) btnAll.style.display = selectedDate ? 'inline-flex' : 'none';
     if (btnToday) {
       const isTodayActive = selectedDate === todayStr;
-      btnToday.style.background = isTodayActive ? 'var(--primary)' : '';
-      btnToday.style.color = isTodayActive ? '#ffffff' : '';
-      btnToday.style.borderColor = isTodayActive ? 'var(--primary)' : '';
+      btnToday.classList.toggle('is-active', isTodayActive);
     }
 
     const filteredLogs = selectedDate
@@ -14039,7 +14032,8 @@ class WaterFlowApp {
     const heroProfitEl = document.getElementById('dsHeroTotalHistoryProfit');
     if (heroProfitEl) {
       heroProfitEl.textContent = `${isProfit ? '+' : ''}฿${sumProfit.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-      heroProfitEl.style.color = isProfit ? '#6ee7b7' : '#fca5a5';
+      heroProfitEl.classList.toggle('text-green', isProfit);
+      heroProfitEl.classList.toggle('text-danger', !isProfit);
     }
 
     if (summaryEl) {
@@ -14055,31 +14049,31 @@ class WaterFlowApp {
         }, 0);
         const fIsProfit = fProfit >= 0;
         const periodTitle = selectedDate
-          ? (selectedDate === todayStr ? `สรุปยอดวันนี้ (${this.formatThaiDate(selectedDate)})` : `สรุปยอดวันที่ ${this.formatThaiDate(selectedDate)}`)
-          : 'สรุปยอดประวัติทั้งหมด';
+          ? (selectedDate === todayStr ? `สรุปวันนี้ (${this.formatThaiDate(selectedDate)})` : `สรุปวันที่ ${this.formatThaiDate(selectedDate)}`)
+          : 'สรุปทั้งหมด';
 
         summaryEl.style.display = 'block';
         summaryEl.innerHTML = `
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.4rem; margin-bottom:0.55rem;">
-            <span class="text-xs font-bold text-main">📊 ${this.escapeHtml(periodTitle)}</span>
-            <span class="text-xs text-muted">${filteredLogs.length} รายการบันทึก</span>
+          <div class="ds-hsum-head">
+            <span class="ds-hsum-title">${this.escapeHtml(periodTitle)}</span>
+            <span class="ds-hsum-count">${filteredLogs.length} รายการ</span>
           </div>
-          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:0.5rem;">
-            <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:var(--radius-sm); padding:0.45rem 0.65rem;">
-              <div class="text-xs text-muted">ขายรวม</div>
-              <div class="font-bold text-main" style="font-size:0.95rem;">${fSold.toLocaleString()} แก้ว</div>
+          <div class="ds-hsum-grid">
+            <div class="ds-hsum-item">
+              <span class="ds-hsum-lbl">ขายรวม</span>
+              <strong class="ds-hsum-val">${fSold.toLocaleString()} แก้ว</strong>
             </div>
-            <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:var(--radius-sm); padding:0.45rem 0.65rem;">
-              <div class="text-xs text-muted">รายรับรวม</div>
-              <div class="font-bold text-primary" style="font-size:0.95rem;">${this.formatCurrency(fRev)}</div>
+            <div class="ds-hsum-item">
+              <span class="ds-hsum-lbl">รายรับรวม</span>
+              <strong class="ds-hsum-val text-primary">${this.formatCurrency(fRev)}</strong>
             </div>
-            <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:var(--radius-sm); padding:0.45rem 0.65rem;">
-              <div class="text-xs text-muted">ต้นทุนรวม</div>
-              <div class="font-bold text-muted" style="font-size:0.95rem;">${this.formatCurrency(fCost)}</div>
+            <div class="ds-hsum-item">
+              <span class="ds-hsum-lbl">ต้นทุนรวม</span>
+              <strong class="ds-hsum-val text-muted">${this.formatCurrency(fCost)}</strong>
             </div>
-            <div style="background:${fIsProfit ? '#f0fdf4' : '#fef2f2'}; border:1px solid ${fIsProfit ? '#bbf7d0' : '#fecaca'}; border-radius:var(--radius-sm); padding:0.45rem 0.65rem;">
-              <div class="text-xs" style="color:${fIsProfit ? '#15803d' : '#dc2626'}; font-weight:600;">กำไรสุทธิ</div>
-              <div class="font-bold" style="font-size:0.95rem; color:${fIsProfit ? '#15803d' : '#dc2626'};">${fIsProfit ? '+' : ''}${this.formatCurrency(fProfit)}</div>
+            <div class="ds-hsum-item ${fIsProfit ? 'is-profit' : 'is-loss'}">
+              <span class="ds-hsum-lbl">กำไรสุทธิ</span>
+              <strong class="ds-hsum-val ${fIsProfit ? 'text-green' : 'text-danger'}">${fIsProfit ? '+' : ''}${this.formatCurrency(fProfit)}</strong>
             </div>
           </div>
         `;
@@ -14156,11 +14150,12 @@ class WaterFlowApp {
       const hasWaterStats = (log.perRecipeBatch && log.perRecipeBatch.length > 0) || log.batchCount;
       const waterSummaryHtml = hasWaterStats ? `
       <div class="dsh-water-bar">
-        <span>🫙 ชงรวม <b>${Number(log.totalPreparedLiters || 0).toFixed(1)}L</b></span>
-        <span class="dsh-dot">•</span>
+        <i data-lucide="droplets" style="width:13px;height:13px;flex-shrink:0;"></i>
+        <span>ชง <b>${Number(log.totalPreparedLiters || 0).toFixed(1)}L</b></span>
+        <span class="dsh-dot">·</span>
         <span>ใช้จริง <b>${Number(log.actualUsedLiters || 0).toFixed(1)}L</b></span>
-        <span class="dsh-dot">•</span>
-        <span style="color:#0284c7;">เหลือ <b>${Number(log.batchLeftover || 0).toFixed(1)}L</b></span>
+        <span class="dsh-dot">·</span>
+        <span class="text-primary">เหลือ <b>${Number(log.batchLeftover || 0).toFixed(1)}L</b></span>
       </div>
     ` : '';
 
@@ -14171,12 +14166,12 @@ class WaterFlowApp {
               <i data-lucide="calendar" style="width:14px;height:14px;"></i>
               <span>${this.formatThaiDate(log.date)} · ${log.time || ''} น.</span>
             </div>
-            <div style="display:flex; align-items:center; gap:0.35rem;">
-              <span class="dsh-total-pill">รวม <b>${log.totalSold}</b> แก้ว</span>
-              <button type="button" class="icon-btn" title="แก้ไขรายการนี้" onclick="app.editDrinkSalesLog('${log.id}')" style="width:28px;height:28px;color:#2563eb;">
+            <div class="dsh-header-actions">
+              <span class="dsh-total-pill"><b>${log.totalSold}</b> แก้ว</span>
+              <button type="button" class="icon-btn dsh-action-btn is-edit" title="แก้ไขรายการ" onclick="app.editDrinkSalesLog('${log.id}')">
                 <i data-lucide="edit-3" style="width:14px;height:14px;"></i>
               </button>
-              <button type="button" class="icon-btn text-danger" title="ลบรายการนี้" onclick="app.deleteDrinkSalesLog('${log.id}')" style="width:28px;height:28px;color:#ef4444;">
+              <button type="button" class="icon-btn dsh-action-btn is-delete" title="ลบรายการ" onclick="app.deleteDrinkSalesLog('${log.id}')">
                 <i data-lucide="trash-2" style="width:14px;height:14px;"></i>
               </button>
             </div>
@@ -14216,8 +14211,8 @@ class WaterFlowApp {
     this.refreshLucide();
   }
 
-  deleteDrinkSalesLog(logId) {
-    if (!confirm('คุณแน่ใจหรือไม่ว่าต้องการลบรายการประวัตินี้?')) return;
+  async deleteDrinkSalesLog(logId) {
+    if (!(await this.showConfirm({ message: 'คุณแน่ใจหรือไม่ว่าต้องการลบรายการประวัตินี้?' }))) return;
     if (!Array.isArray(this.data.drinkSalesLogs)) return;
     const target = this.data.drinkSalesLogs.find(l => l && l.id === logId);
     if (target) {
@@ -14234,6 +14229,92 @@ class WaterFlowApp {
     if (target?.date) this.renderTodaySummary(target.date);
     this.renderCalendar();
     this.showToast('ลบรายการประวัติยอดขายน้ำเรียบร้อย', 'info');
+  }
+
+  showConfirm(options) {
+    const opts = typeof options === 'string' ? { message: options } : (options || {});
+    const {
+      title = 'ยืนยันการลบข้อมูล',
+      message = 'คุณต้องการดำเนินการต่อใช่หรือไม่?',
+      detail = '',
+      confirmText = 'ยืนยันลบ',
+      cancelText = 'ยกเลิก',
+      variant = 'danger'
+    } = opts;
+
+    const modal = document.getElementById('customConfirmModal');
+    const titleEl = document.getElementById('customConfirmTitle');
+    const msgEl = document.getElementById('customConfirmMessage');
+    const detailEl = document.getElementById('customConfirmDetail');
+    const iconWrap = document.getElementById('customConfirmIconWrap');
+    const iconEl = document.getElementById('customConfirmIcon');
+    const btnOk = document.getElementById('btnCustomConfirmOk');
+    const btnCancel = document.getElementById('btnCustomConfirmCancel');
+
+    if (!modal || !btnOk || !btnCancel) {
+      return Promise.resolve(window.confirm(message));
+    }
+
+    if (this._pendingConfirmResolve) {
+      this._pendingConfirmResolve(false);
+      this._pendingConfirmResolve = null;
+    }
+
+    if (titleEl) titleEl.textContent = title;
+    if (msgEl) msgEl.textContent = message;
+    if (detailEl) {
+      detailEl.textContent = detail;
+      detailEl.style.display = detail ? 'block' : 'none';
+    }
+
+    const iconName = variant === 'warning' ? 'alert-triangle' : (variant === 'primary' ? 'help-circle' : 'trash-2');
+    if (iconWrap) {
+      iconWrap.className = `confirm-modal-icon is-${variant}`;
+    }
+    if (iconEl) {
+      iconEl.setAttribute('data-lucide', iconName);
+    }
+
+    btnOk.textContent = confirmText;
+    btnCancel.textContent = cancelText;
+    btnOk.className = variant === 'danger' ? 'btn-danger-solid confirm-modal-ok' : 'btn-fastwork confirm-modal-ok';
+
+    this.refreshLucide();
+    modal.classList.add('active');
+    setTimeout(() => btnCancel.focus(), 20);
+
+    return new Promise((resolve) => {
+      this._pendingConfirmResolve = resolve;
+
+      const cleanup = (result) => {
+        modal.classList.remove('active');
+        btnOk.removeEventListener('click', onOk);
+        btnCancel.removeEventListener('click', onCancel);
+        modal.removeEventListener('click', onBackdrop);
+        document.removeEventListener('keydown', onKeydown);
+        if (this._pendingConfirmResolve === resolve) {
+          this._pendingConfirmResolve = null;
+        }
+        resolve(result);
+      };
+
+      const onOk = () => cleanup(true);
+      const onCancel = () => cleanup(false);
+      const onBackdrop = (e) => {
+        if (e.target === modal) cleanup(false);
+      };
+      const onKeydown = (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          cleanup(false);
+        }
+      };
+
+      btnOk.addEventListener('click', onOk);
+      btnCancel.addEventListener('click', onCancel);
+      modal.addEventListener('click', onBackdrop);
+      document.addEventListener('keydown', onKeydown);
+    });
   }
 
   escapeHtml(str) {

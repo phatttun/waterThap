@@ -2014,43 +2014,41 @@
       </section>
 
 
-      <!-- TAB: DRINK SALES - 💰 คำนวณการขายน้ำชง -->
+      <!-- TAB: DRINK SALES - คำนวณการขายน้ำชง -->
       <section id="tab-drink-sales" class="tab-pane">
         <div class="ds-page-container">
 
-          <!-- Compact Hero Header -->
-          <div class="ds-hero-banner mb-4">
-            <div class="ds-hero-left">
-              <div class="ds-hero-icon">
-                <i data-lucide="cup-soda"></i>
+          <!-- Clean Header & KPI Summary -->
+          <div class="ds-header-card mb-3">
+            <div class="ds-header-top">
+              <div class="ds-header-title-wrap">
+                <div class="ds-header-icon">
+                  <i data-lucide="cup-soda"></i>
+                </div>
+                <div>
+                  <h2 class="ds-header-title">คำนวณการขายน้ำชง</h2>
+                  <p class="ds-header-sub">นับแก้ว เลือกสูตร คำนวณกำไรสุทธิ</p>
+                </div>
               </div>
-              <div>
-                <div class="ds-hero-eyebrow">DRINK SALES &amp; PROFIT CALCULATOR</div>
-                <h2 class="ds-hero-title">💰 คำนวณการขายน้ำชง</h2>
-                <p class="ds-hero-sub">นับจำนวนแก้ว เลือกสูตรน้ำ แล้วคำนวณต้นทุน–กำไรสุทธิได้ทันที</p>
+              <div class="ds-date-picker-pill">
+                <i data-lucide="calendar" class="ds-date-icon"></i>
+                <label for="drinkSalesSaveDate" class="ds-date-label">วันที่ขาย</label>
+                <input type="date" id="drinkSalesSaveDate" class="ds-date-input">
               </div>
             </div>
-            <div class="ds-hero-stats">
-              <div class="ds-hero-stat-pill ds-hero-date-pill"
-                style="background:rgba(255,255,255,0.14); border-color:rgba(255,255,255,0.28);">
-                <label class="ds-hero-stat-lbl" for="drinkSalesSaveDate"
-                  style="color:#e2e8f0; cursor:pointer; white-space:nowrap;">📅
-                  วันที่บันทึก</label>
-                <input type="date" id="drinkSalesSaveDate" class="form-input ds-hero-date-input"
-                  style="height:30px; margin-top:3px; padding:0.15rem 0.45rem; font-size:0.82rem; font-weight:700; background:#ffffff; color:#0f172a; border:none; border-radius:7px; min-width:0;">
+
+            <div class="ds-kpi-strip">
+              <div class="ds-kpi-item">
+                <span class="ds-kpi-lbl">ขายสะสม</span>
+                <strong class="ds-kpi-val" id="dsHeroTotalHistorySold">0 แก้ว</strong>
               </div>
-              <div class="ds-hero-stat-pill">
-                <span class="ds-hero-stat-lbl">ขายรวม (ประวัติ)</span>
-                <strong class="ds-hero-stat-val" id="dsHeroTotalHistorySold">0 แก้ว</strong>
+              <div class="ds-kpi-item is-blue">
+                <span class="ds-kpi-lbl">รายรับสะสม</span>
+                <strong class="ds-kpi-val text-primary" id="dsHeroTotalHistoryRevenue">฿0</strong>
               </div>
-              <div class="ds-hero-stat-pill is-primary">
-                <span class="ds-hero-stat-lbl">รายรับรวม (ประวัติ)</span>
-                <strong class="ds-hero-stat-val" id="dsHeroTotalHistoryRevenue">฿0</strong>
-              </div>
-              <div class="ds-hero-stat-pill"
-                style="background:rgba(16,185,129,0.22); border-color:rgba(52,211,153,0.45);">
-                <span class="ds-hero-stat-lbl" style="color:#a7f3d0;">ยอดรวมกำไรน้ำชง</span>
-                <strong class="ds-hero-stat-val" id="dsHeroTotalHistoryProfit" style="color:#6ee7b7;">+฿0.00</strong>
+              <div class="ds-kpi-item is-green">
+                <span class="ds-kpi-lbl">กำไรสุทธิสะสม</span>
+                <strong class="ds-kpi-val text-green" id="dsHeroTotalHistoryProfit">+฿0.00</strong>
               </div>
             </div>
           </div>
@@ -2058,54 +2056,51 @@
           <!-- Responsive 2-Column Workspace -->
           <div class="ds-workspace-grid">
 
-            <!-- Left Column: Packaging Config & Cup Count -->
+            <!-- Left Column: Daily Cup Count (Primary) + Cup & Packaging Config (Collapsed by default) -->
             <div class="ds-col">
 
-              <!-- Step 1: ตั้งค่าขนาดแก้ว & บรรจุภัณฑ์ (Collapsible) -->
+              <!-- Step 1: นับจำนวนแก้วก่อน-หลังขาย (Primary Daily Action) -->
               <div class="card ds-section-card mb-3">
-                <div class="card-header ds-card-header space-between" style="cursor:pointer;"
-                  onclick="const body=document.getElementById('dsCupConfigBody'); const chev=document.getElementById('dsCupConfigChev'); if(body){const open=body.style.display!=='none'; body.style.display=open?'none':'block'; if(chev) chev.style.transform=open?'rotate(-90deg)':'rotate(0deg)';}">
+                <div class="card-header ds-card-header space-between">
                   <div class="card-header-title">
                     <span class="ds-step-badge">1</span>
-                    <i data-lucide="package"></i>
-                    <span>ตั้งค่าแก้ว &amp; บรรจุภัณฑ์</span>
+                    <span>นับจำนวนแก้ว</span>
                   </div>
-                  <span
-                    style="display:inline-flex; align-items:center; gap:0.25rem; font-size:0.75rem; color:#64748b; font-weight:600;">
-                    <span>ปรับแต่ง</span>
-                    <i data-lucide="chevron-down" id="dsCupConfigChev"
-                      style="width:16px;height:16px; transition:transform 0.2s;"></i>
-                  </span>
+                  <span class="ds-header-hint">ก่อนขาย − หลังขาย</span>
                 </div>
-                <div class="card-body" id="dsCupConfigBody" style="padding:0;">
-                  <div id="dsCupSizeCards"></div>
+                <div class="card-body ds-card-body">
+                  <div id="dsCupCountTbody" class="ds-cup-count-list">
+                    <!-- Rendered dynamically from cup sizes -->
+                  </div>
+                  <div class="ds-live-summary-bar">
+                    <div class="ds-live-summary-item">
+                      <span class="ds-live-lbl">ขายรอบนี้</span>
+                      <strong id="dsTotalCupsSold" class="ds-live-val">0 แก้ว</strong>
+                    </div>
+                    <div class="ds-live-summary-item is-right">
+                      <span class="ds-live-lbl">รายรับรอบนี้</span>
+                      <strong id="dsTotalRevenue" class="ds-live-val text-primary">฿0</strong>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <!-- Step 2: นับแก้วก่อน-หลังขาย -->
-              <div class="card ds-section-card mb-3">
-                <div class="card-header ds-card-header">
+              <!-- Setup: ตั้งค่าแก้ว & บรรจุภัณฑ์ (Collapsed by default for clean daily workflow) -->
+              <div class="card ds-section-card ds-config-card mb-3">
+                <button type="button" class="card-header ds-card-header ds-collapse-trigger space-between"
+                  onclick="const body=document.getElementById('dsCupConfigBody'); const chev=document.getElementById('dsCupConfigChev'); if(body){const open=body.style.display!=='none'; body.style.display=open?'none':'block'; if(chev) chev.style.transform=open?'rotate(-90deg)':'rotate(0deg)';}">
                   <div class="card-header-title">
-                    <span class="ds-step-badge">2</span>
-                    <i data-lucide="hash"></i>
-                    <span>นับจำนวนแก้วก่อน–หลังขาย</span>
+                    <i data-lucide="sliders-horizontal" class="ds-muted-icon"></i>
+                    <span>ตั้งค่าขนาดแก้ว &amp; บรรจุภัณฑ์</span>
+                    <span class="ds-count-chip" id="dsCupConfigCountBadge">3 ขนาด</span>
                   </div>
-                </div>
-                <div class="card-body" style="padding:0.85rem;">
-                  <div id="dsCupCountTbody" class="ds-cup-count-list">
-                    <!-- Rendered dynamically from Step 1 cup sizes -->
-                  </div>
-                  <div
-                    style="display:flex; justify-content:space-between; align-items:center; margin-top:0.75rem; padding:0.55rem 0.85rem; background:#eff6ff; border-radius:8px; border:1px solid #bfdbfe;">
-                    <div style="font-size:0.84rem;">
-                      <span style="color:#64748b;">ขายรอบนี้:</span>
-                      <strong id="dsTotalCupsSold" style="margin-left:0.25rem;">0 แก้ว</strong>
-                    </div>
-                    <div style="font-size:0.92rem; font-weight:700; color:var(--primary);">
-                      <span style="color:#64748b; font-weight:400; font-size:0.82rem;">รายรับรอบนี้:</span>
-                      <span id="dsTotalRevenue">฿0</span>
-                    </div>
-                  </div>
+                  <span class="ds-collapse-action">
+                    <span>ปรับแต่ง</span>
+                    <i data-lucide="chevron-down" id="dsCupConfigChev" style="width:16px;height:16px;transition:transform 0.2s;transform:rotate(-90deg);"></i>
+                  </span>
+                </button>
+                <div class="card-body" id="dsCupConfigBody" style="display:none; padding:0;">
+                  <div id="dsCupSizeCards"></div>
                 </div>
               </div>
 
@@ -2114,20 +2109,19 @@
             <!-- Right Column: Recipes + Calculate + Result -->
             <div class="ds-col">
 
-              <!-- Step 3: เลือกสูตรน้ำ -->
+              <!-- Step 2: เลือกสูตรน้ำ -->
               <div class="card ds-section-card mb-3">
                 <div class="card-header ds-card-header space-between">
                   <div class="card-header-title">
-                    <span class="ds-step-badge">3</span>
-                    <i data-lucide="beaker"></i>
+                    <span class="ds-step-badge">2</span>
                     <span>เลือกสูตรน้ำที่ขาย</span>
                   </div>
-                  <span style="font-size:0.72rem; color:#64748b; font-weight:600;">เลือกได้หลายสูตร</span>
+                  <span class="ds-count-chip" id="dsSelectedRecipeBadge">เลือกได้หลายสูตร</span>
                 </div>
-                <div class="card-body" style="padding:1rem;">
+                <div class="card-body ds-card-body">
                   <div id="dsRecipeInlineList" class="ds-recipe-inline-list">
-                    <div style="text-align:center; color:#94a3b8; padding:1rem; font-size:0.85rem;">
-                      ไม่พบสูตรน้ำประเภทโหล/ถัง กรุณาเพิ่มสูตรในหน้า "สูตรชงน้ำ"
+                    <div class="ds-empty-inline">
+                      ยังไม่มีสูตรน้ำประเภทโหล/ถัง กรุณาเพิ่มสูตรในหน้า "สูตรชงน้ำ"
                     </div>
                   </div>
                 </div>
@@ -2135,25 +2129,24 @@
 
               <!-- Calculate CTA -->
               <button type="button" class="btn-fastwork ds-calc-btn mb-3" id="btnDrinkSalesCalculate">
-                <i data-lucide="calculator" style="width:19px;height:19px;"></i>
-                <span>คำนวณต้นทุน &amp; กำไรสุทธิ</span>
+                <i data-lucide="calculator" style="width:18px;height:18px;"></i>
+                <span>คำนวณต้นทุน &amp; กำไร</span>
               </button>
 
               <!-- ผลคำนวณ -->
               <div id="drinkSalesResultSection" class="ds-result-card mb-3" style="display:none;">
                 <div class="ds-result-header">
-                  <span class="ds-result-check">✓</span>
-                  <span>สรุปต้นทุน &amp; กำไรการขายน้ำชง</span>
+                  <span class="ds-result-check"><i data-lucide="check" style="width:14px;height:14px;"></i></span>
+                  <span>สรุปต้นทุน &amp; กำไรรอบนี้</span>
                 </div>
                 <div id="dsResultContent"></div>
                 <div class="ds-save-bar">
                   <button type="button" class="btn-fastwork ds-save-btn" id="btnSaveDrinkSalesLog">
-                    <i data-lucide="save" style="width:18px;height:18px;"></i>
+                    <i data-lucide="save" style="width:17px;height:17px;"></i>
                     <span id="btnSaveDrinkSalesLogText">บันทึกประวัติยอดขาย</span>
                   </button>
-                  <button type="button" class="btn-secondary" id="btnCancelEditDrinkSalesLog"
-                    onclick="app.cancelEditDrinkSalesLog()"
-                    style="display:none; height:42px; padding:0 0.9rem; font-size:0.85rem; font-weight:600;">
+                  <button type="button" class="btn-secondary ds-cancel-edit-btn" id="btnCancelEditDrinkSalesLog"
+                    onclick="app.cancelEditDrinkSalesLog()" style="display:none;">
                     ยกเลิกแก้ไข
                   </button>
                 </div>
@@ -2164,41 +2157,35 @@
 
           <!-- ประวัติการบันทึกยอดขายน้ำชง (Full Width) -->
           <div class="card ds-section-card mt-2 mb-3">
-            <div class="card-header ds-card-header space-between" style="flex-wrap:wrap; gap:0.65rem;">
+            <div class="card-header ds-card-header space-between ds-history-header">
               <div class="card-header-title">
-                <i data-lucide="history"></i>
-                <span>ประวัติการบันทึกยอดขายน้ำชง</span>
-                <span class="pill-tag blue-tag" id="drinkSalesHistoryCount"
-                  style="font-size:0.75rem; font-weight:700;">0
-                  รายการ</span>
+                <i data-lucide="history" class="ds-muted-icon"></i>
+                <span>ประวัติยอดขายน้ำชง</span>
+                <span class="ds-count-chip is-primary" id="drinkSalesHistoryCount">0 รายการ</span>
               </div>
-              <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
-                <button type="button" id="btnDsHistoryTodayFilter" class="btn-outline-fastwork btn-sm"
-                  onclick="app.setDsHistoryDateFilter('today')"
-                  style="height:32px; font-size:0.76rem; padding:0 0.65rem; font-weight:700;">
+              <div class="ds-history-filters">
+                <button type="button" id="btnDsHistoryTodayFilter" class="ds-filter-btn"
+                  onclick="app.setDsHistoryDateFilter('today')">
                   วันนี้
                 </button>
-                <input type="date" id="dsHistoryDateFilter" class="form-input-sm"
-                  onchange="app.renderDrinkSalesHistory()" title="เลือกวันที่ต้องการดูรายรับ-กำไร"
-                  style="height:32px; font-size:0.78rem; font-weight:600;">
-                <button type="button" id="btnDsHistoryAllFilter" class="btn-secondary btn-sm"
-                  onclick="app.setDsHistoryDateFilter('all')"
-                  style="display:none; height:32px; font-size:0.76rem; padding:0 0.65rem; font-weight:700;">
-                  ทุกวัน
+                <input type="date" id="dsHistoryDateFilter" class="ds-filter-date"
+                  onchange="app.renderDrinkSalesHistory()" title="เลือกวันที่">
+                <button type="button" id="btnDsHistoryAllFilter" class="ds-filter-btn is-secondary"
+                  onclick="app.setDsHistoryDateFilter('all')" style="display:none;">
+                  ทั้งหมด
                 </button>
               </div>
             </div>
-            <div class="card-body" style="padding:1rem;">
+            <div class="card-body ds-card-body">
               <!-- Filtered Day / Total Revenue-Profit Summary -->
-              <div id="dsHistoryFilteredSummary"
-                style="display:none; margin-bottom:0.9rem; background:#f8fafc; border:1px solid #e2e8f0; border-radius:var(--radius-md); padding:0.75rem 0.9rem;">
+              <div id="dsHistoryFilteredSummary" class="ds-history-summary" style="display:none;">
                 <!-- Rendered by JS -->
               </div>
               <div id="drinkSalesHistoryList" class="ds-history-grid">
-                <div class="figma-tx-empty" style="padding:1.5rem 1rem; grid-column:1 / -1;">
+                <div class="figma-tx-empty ds-empty-history">
                   <div class="figma-tx-empty-icon"><i data-lucide="inbox"></i></div>
-                  <div class="figma-tx-empty-title">ยังไม่มีประวัติการบันทึกยอดขายน้ำชง</div>
-                  <div class="figma-tx-empty-desc">คำนวณกำไรแล้วกด "บันทึกประวัติยอดขาย" เพื่อเก็บข้อมูลที่นี่</div>
+                  <div class="figma-tx-empty-title">ยังไม่มีประวัติยอดขายน้ำชง</div>
+                  <div class="figma-tx-empty-desc">คำนวณกำไรแล้วกด "บันทึกประวัติยอดขาย" เพื่อเก็บข้อมูล</div>
                 </div>
               </div>
             </div>
@@ -3821,6 +3808,25 @@
             <span>ยืนยันลบข้อมูลทั้งหมด</span>
           </button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CUSTOM CONFIRMATION DIALOG -->
+  <div class="modal-backdrop confirm-modal-backdrop" id="customConfirmModal" role="dialog" aria-modal="true"
+    aria-labelledby="customConfirmTitle">
+    <div class="modal-dialog confirm-modal-dialog">
+      <div class="confirm-modal-body">
+        <div class="confirm-modal-icon is-danger" id="customConfirmIconWrap">
+          <i data-lucide="trash-2" id="customConfirmIcon"></i>
+        </div>
+        <h3 class="confirm-modal-title" id="customConfirmTitle">ยืนยันการทำรายการ</h3>
+        <p class="confirm-modal-message" id="customConfirmMessage"></p>
+        <p class="confirm-modal-detail" id="customConfirmDetail" style="display:none;"></p>
+      </div>
+      <div class="confirm-modal-footer">
+        <button type="button" class="btn-secondary confirm-modal-cancel" id="btnCustomConfirmCancel">ยกเลิก</button>
+        <button type="button" class="btn-danger-solid confirm-modal-ok" id="btnCustomConfirmOk">ยืนยัน</button>
       </div>
     </div>
   </div>
