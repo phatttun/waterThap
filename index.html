@@ -1765,6 +1765,29 @@
                 <p class="ds-hero-sub">เลือกวัตถุดิบและบรรจุภัณฑ์ คำนวณกำไรต่อชิ้น แล้วนำเข้าสต๊อกได้ทันที</p>
               </div>
             </div>
+            <div class="ds-hero-stats">
+              <div class="ds-hero-stat-pill ds-hero-date-pill"
+                style="background:rgba(255,255,255,0.14); border-color:rgba(255,255,255,0.28);">
+                <label class="ds-hero-stat-lbl" for="packSellSaveDate"
+                  style="color:#e2e8f0; cursor:pointer; white-space:nowrap;">📅
+                  วันที่บันทึก</label>
+                <input type="date" id="packSellSaveDate" class="form-input ds-hero-date-input"
+                  style="height:30px; margin-top:3px; padding:0.15rem 0.45rem; font-size:0.82rem; font-weight:700; background:#ffffff; color:#0f172a; border:none; border-radius:7px; min-width:0;">
+              </div>
+              <div class="ds-hero-stat-pill">
+                <span class="ds-hero-stat-lbl">ขายรวม (ประวัติ)</span>
+                <strong class="ds-hero-stat-val" id="psHeroTotalHistoryQty">0 ชิ้น</strong>
+              </div>
+              <div class="ds-hero-stat-pill is-primary">
+                <span class="ds-hero-stat-lbl">รายรับรวม (ประวัติ)</span>
+                <strong class="ds-hero-stat-val" id="psHeroTotalHistoryRevenue">฿0</strong>
+              </div>
+              <div class="ds-hero-stat-pill"
+                style="background:rgba(16,185,129,0.22); border-color:rgba(52,211,153,0.45);">
+                <span class="ds-hero-stat-lbl" style="color:#a7f3d0;">ยอดรวมกำไรของแพ็คขาย</span>
+                <strong class="ds-hero-stat-val" id="psHeroTotalHistoryProfit" style="color:#6ee7b7;">+฿0.00</strong>
+              </div>
+            </div>
           </div>
 
           <!-- Responsive 2-Column Workspace -->
@@ -1933,15 +1956,50 @@
 
           <!-- ประวัติของแพ็คขาย (Full Width) -->
           <div class="card ds-section-card mt-2 mb-3">
-            <div class="card-header ds-card-header space-between">
+            <div class="card-header ds-card-header space-between" style="flex-wrap:wrap; gap:0.65rem;">
               <div class="card-header-title">
                 <i data-lucide="history"></i>
                 <span>ประวัติของแพ็คขาย</span>
+                <span class="pill-tag blue-tag" id="packSellHistoryCount" style="font-size:0.75rem; font-weight:700;">0
+                  รายการ</span>
               </div>
-              <span class="pill-tag blue-tag" id="packSellHistoryCount" style="font-size:0.75rem; font-weight:700;">0
-                รายการ</span>
+              <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
+                <div style="position:relative; min-width:170px;">
+                  <i data-lucide="search"
+                    style="position:absolute; left:9px; top:50%; transform:translateY(-50%); width:14px; height:14px; color:#94a3b8; pointer-events:none;"></i>
+                  <input type="text" id="packSellHistorySearch" class="form-input-sm"
+                    placeholder="ค้นหาชื่อสินค้า, วัตถุดิบ..."
+                    oninput="app.renderPackSellHistory()" onchange="app.renderPackSellHistory()"
+                    onsearch="app.renderPackSellHistory()"
+                    style="height:32px; font-size:0.78rem; padding-left:28px; padding-right:24px; width:100%;">
+                  <button type="button" id="packSellHistorySearchClearBtn"
+                    onclick="app.clearSearchInput('packSellHistorySearch', 'renderPackSellHistory')"
+                    title="ล้างคำค้นหา"
+                    style="display:none; position:absolute; right:5px; top:50%; transform:translateY(-50%); background:none; border:none; color:#94a3b8; cursor:pointer; font-size:0.8rem; line-height:1; padding:2px 4px;">
+                    ✕
+                  </button>
+                </div>
+                <button type="button" id="btnPsHistoryTodayFilter" class="btn-outline-fastwork btn-sm"
+                  onclick="app.setPsHistoryDateFilter('today')"
+                  style="height:32px; font-size:0.76rem; padding:0 0.65rem; font-weight:700;">
+                  วันนี้
+                </button>
+                <input type="date" id="packSellHistoryDateFilter" class="form-input-sm"
+                  onchange="app.renderPackSellHistory()" title="เลือกวันที่ต้องการดูรายรับ-กำไร"
+                  style="height:32px; font-size:0.78rem; font-weight:600;">
+                <button type="button" id="btnPsHistoryAllFilter" class="btn-secondary btn-sm"
+                  onclick="app.setPsHistoryDateFilter('all')"
+                  style="display:none; height:32px; font-size:0.76rem; padding:0 0.65rem; font-weight:700;">
+                  ทุกวัน
+                </button>
+              </div>
             </div>
             <div class="card-body" style="padding:1rem;">
+              <!-- Filtered Day / Total Revenue-Profit Summary -->
+              <div id="psHistoryFilteredSummary"
+                style="display:none; margin-bottom:0.9rem; background:#f8fafc; border:1px solid #e2e8f0; border-radius:var(--radius-md); padding:0.75rem 0.9rem;">
+                <!-- Rendered by JS -->
+              </div>
               <div id="packSellHistoryList" class="ds-history-grid">
                 <div class="figma-tx-empty" style="padding:1.5rem 1rem; grid-column:1 / -1;">
                   <div class="figma-tx-empty-icon"><i data-lucide="inbox"></i></div>

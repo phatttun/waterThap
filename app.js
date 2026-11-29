@@ -12195,8 +12195,12 @@ class WaterFlowApp {
 
     const qtyInput = document.getElementById('packSellQty');
     const priceInput = document.getElementById('packSellPrice');
+    const saveDateInput = document.getElementById('packSellSaveDate');
     const btnSave = document.getElementById('btnSavePackSellToStock');
 
+    if (saveDateInput && !saveDateInput.value) {
+      saveDateInput.value = this.formatDate(new Date());
+    }
     if (qtyInput) qtyInput.addEventListener('input', () => this.calculatePackSell());
     if (priceInput) priceInput.addEventListener('input', () => this.calculatePackSell());
     if (btnSave) btnSave.addEventListener('click', () => this.savePackSellToStock());
@@ -12496,6 +12500,7 @@ class WaterFlowApp {
 
     const existing = this.data.stockItems.find(s => s.name && s.name.toLowerCase() === productName.toLowerCase());
     let savedStockId = null;
+    const saleDate = document.getElementById('packSellSaveDate')?.value || this.formatDate(new Date());
 
     if (existing) {
       const oldQty = Number(existing.qty) || 0;
@@ -12505,7 +12510,7 @@ class WaterFlowApp {
       savedStockId = existing.id;
       this.logStockAction(existing.name, 'RESTOCK', r.qty, existing.qty, existing.unit || 'ชิ้น',
         `${isEditing ? 'แก้ไข' : ''}แพ็คขาย +${r.qty} ชิ้น ทุน ฿${r.totalCostPer.toFixed(2)} ขาย ฿${r.price}`,
-        { itemId: existing.id }
+        { itemId: existing.id, date: saleDate }
       );
     } else {
       const newItem = {
@@ -12524,7 +12529,7 @@ class WaterFlowApp {
       savedStockId = newItem.id;
       this.logStockAction(newItem.name, 'RESTOCK', r.qty, r.qty, 'ชิ้น',
         `สร้างสินค้าแพ็คขายใหม่ ${r.qty} ชิ้น ทุน ฿${r.totalCostPer.toFixed(2)} ขาย ฿${r.price}`,
-        { itemId: newItem.id }
+        { itemId: newItem.id, date: saleDate }
       );
     }
 
@@ -12532,6 +12537,7 @@ class WaterFlowApp {
     if (isEditing && oldLogIdx !== -1 && oldLog) {
       this.data.packSellLogs[oldLogIdx] = {
         ...oldLog,
+        date: saleDate,
         stockItemId: savedStockId,
         productName,
         matIds: r.matIds,
@@ -12551,7 +12557,7 @@ class WaterFlowApp {
     } else {
       this.data.packSellLogs.unshift({
         id: 'psl_' + Date.now() + Math.random().toString(36).substring(2, 5),
-        date: this.formatDate(now),
+        date: saleDate,
         time: now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
         timestamp: Date.now(),
         stockItemId: savedStockId,
@@ -12585,16 +12591,122 @@ class WaterFlowApp {
     this.renderDashboard();
   }
 
+  setPsHistoryDateFilter(mode) {
+    const input = document.getElementById('packSellHistoryDateFilter');
+    if (input) {
+      input.value = mode === 'today' ? this.formatDate(new Date()) : '';
+    }
+    this.renderPackSellHistory();
+  }
+
   renderPackSellHistory() {
     const listEl = document.getElementById('packSellHistoryList');
     const badgeEl = document.getElementById('packSellHistoryCount');
+    const dateInput = document.getElementById('packSellHistoryDateFilter');
+    const searchInput = document.getElementById('packSellHistorySearch');
+    const searchClearBtn = document.getElementById('packSellHistorySearchClearBtn');
+    const btnAll = document.getElementById('btnPsHistoryAllFilter');
+    const btnToday = document.getElementById('btnPsHistoryTodayFilter');
+    const summaryEl = document.getElementById('psHistoryFilteredSummary');
     if (!listEl) return;
 
     if (!Array.isArray(this.data.packSellLogs)) {
       this.data.packSellLogs = [];
     }
     const logs = this.data.packSellLogs;
-    if (badgeEl) badgeEl.textContent = `${logs.length} รายการ`;
+    const selectedDate = (dateInput?.value || '').trim();
+    const searchQuery = (searchInput?.value || '').trim().toLowerCase();
+    const todayStr = this.formatDate(new Date());
+
+    if (searchClearBtn) {
+      searchClearBtn.style.display = searchQuery ? 'block' : 'none';
+    }
+    if (btnAll) btnAll.style.display = selectedDate ? 'inline-flex' : 'none';
+    if (btnToday) {
+      const isTodayActive = selectedDate === todayStr;
+      btnToday.style.background = isTodayActive ? 'var(--primary)' : '';
+      btnToday.style.color = isTodayActive ? '#ffffff' : '';
+      btnToday.style.borderColor = isTodayActive ? 'var(--primary)' : '';
+    }
+
+    let filteredLogs = selectedDate
+      ? logs.filter(l => String(l.date || '').substring(0, 10) === selectedDate)
+      : logs;
+
+    if (searchQuery) {
+      filteredLogs = filteredLogs.filter(l => {
+        const pName = String(l.productName || '').toLowerCase();
+        const mName = String(l.matName || '').toLowerCase();
+        const kName = String(l.pkgName || '').toLowerCase();
+        const dStr = String(l.date || '').toLowerCase();
+        const thaiD = String(this.formatThaiDate(l.date) || '').toLowerCase();
+        return pName.includes(searchQuery) || mName.includes(searchQuery) || kName.includes(searchQuery) || dStr.includes(searchQuery) || thaiD.includes(searchQuery);
+      });
+    }
+
+    if (badgeEl) {
+      badgeEl.textContent = (selectedDate || searchQuery)
+        ? `${filteredLogs.length} / ${logs.length} รายการ`
+        : `${logs.length} รายการ`;
+    }
+
+    const sumQty = logs.reduce((s, l) => s + (Number(l.qty) || 0), 0);
+    const sumRev = logs.reduce((s, l) => s + (Number(l.totalRevenue) || 0), 0);
+    const sumProfit = logs.reduce((s, l) => s + (Number(l.totalProfit) || 0), 0);
+    const isHeroProfit = sumProfit >= 0;
+
+    const heroQtyEl = document.getElementById('psHeroTotalHistoryQty');
+    if (heroQtyEl) heroQtyEl.textContent = `${sumQty.toLocaleString()} ชิ้น`;
+
+    const heroRevEl = document.getElementById('psHeroTotalHistoryRevenue');
+    if (heroRevEl) heroRevEl.textContent = `฿${sumRev.toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+
+    const heroProfitEl = document.getElementById('psHeroTotalHistoryProfit');
+    if (heroProfitEl) {
+      heroProfitEl.textContent = `${isHeroProfit ? '+' : ''}฿${sumProfit.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      heroProfitEl.style.color = isHeroProfit ? '#6ee7b7' : '#fca5a5';
+    }
+
+    if (summaryEl) {
+      if (logs.length === 0) {
+        summaryEl.style.display = 'none';
+      } else {
+        const fQty = filteredLogs.reduce((s, l) => s + (Number(l.qty) || 0), 0);
+        const fRev = filteredLogs.reduce((s, l) => s + (Number(l.totalRevenue) || 0), 0);
+        const fProfit = filteredLogs.reduce((s, l) => s + (Number(l.totalProfit) || 0), 0);
+        const fCost = filteredLogs.reduce((s, l) => s + ((Number(l.totalCostPer) || 0) * (Number(l.qty) || 0)), 0);
+        const fIsProfit = fProfit >= 0;
+        const periodTitle = selectedDate
+          ? (selectedDate === todayStr ? `สรุปยอดวันนี้ (${this.formatThaiDate(selectedDate)})` : `สรุปยอดวันที่ ${this.formatThaiDate(selectedDate)}`)
+          : 'สรุปยอดประวัติทั้งหมด';
+
+        summaryEl.style.display = 'block';
+        summaryEl.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.4rem; margin-bottom:0.55rem;">
+            <span class="text-xs font-bold text-main">📊 ${this.escapeHtml(periodTitle)}</span>
+            <span class="text-xs text-muted">${filteredLogs.length} รายการบันทึก</span>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:0.5rem;">
+            <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:var(--radius-sm); padding:0.45rem 0.65rem;">
+              <div class="text-xs text-muted">ขายรวม</div>
+              <div class="font-bold text-main" style="font-size:0.95rem;">${fQty.toLocaleString()} ชิ้น</div>
+            </div>
+            <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:var(--radius-sm); padding:0.45rem 0.65rem;">
+              <div class="text-xs text-muted">รายรับรวม</div>
+              <div class="font-bold text-primary" style="font-size:0.95rem;">${this.formatCurrency(fRev)}</div>
+            </div>
+            <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:var(--radius-sm); padding:0.45rem 0.65rem;">
+              <div class="text-xs text-muted">ต้นทุนรวม</div>
+              <div class="font-bold text-muted" style="font-size:0.95rem;">${this.formatCurrency(fCost)}</div>
+            </div>
+            <div style="background:${fIsProfit ? '#f0fdf4' : '#fef2f2'}; border:1px solid ${fIsProfit ? '#bbf7d0' : '#fecaca'}; border-radius:var(--radius-sm); padding:0.45rem 0.65rem;">
+              <div class="text-xs" style="color:${fIsProfit ? '#15803d' : '#dc2626'}; font-weight:600;">คาดการณ์กำไรรวม</div>
+              <div class="font-bold" style="font-size:0.95rem; color:${fIsProfit ? '#15803d' : '#dc2626'};">${fIsProfit ? '+' : ''}${this.formatCurrency(fProfit)}</div>
+            </div>
+          </div>
+        `;
+      }
+    }
 
     if (logs.length === 0) {
       listEl.innerHTML = `
@@ -12608,7 +12720,23 @@ class WaterFlowApp {
       return;
     }
 
-    listEl.innerHTML = logs.map(log => {
+    if (filteredLogs.length === 0) {
+      const emptyMsg = searchQuery
+        ? `ไม่พบประวัติแพ็คขายที่ตรงกับ "${this.escapeHtml(searchInput.value.trim())}"`
+        : `ไม่พบประวัติแพ็คขายในวันที่ ${this.escapeHtml(this.formatThaiDate(selectedDate))}`;
+      listEl.innerHTML = `
+      <div class="figma-tx-empty" style="padding:1.5rem 1rem; grid-column:1 / -1;">
+        <div class="figma-tx-empty-icon"><i data-lucide="search-x"></i></div>
+        <div class="figma-tx-empty-title">${emptyMsg}</div>
+        <div class="figma-tx-empty-desc">ลองเปลี่ยนคำค้นหา หรือล้างตัวกรองเพื่อแสดงประวัติทั้งหมด</div>
+        <button type="button" class="btn-fastwork btn-sm mt-2" onclick="if(document.getElementById('packSellHistorySearch'))document.getElementById('packSellHistorySearch').value=''; app.setPsHistoryDateFilter('all')">ดูประวัติทั้งหมด (${logs.length} รายการ)</button>
+      </div>
+    `;
+      this.refreshLucide();
+      return;
+    }
+
+    listEl.innerHTML = filteredLogs.map(log => {
       const totalCostAll = (Number(log.totalCostPer) || 0) * (Number(log.qty) || 0);
       const totalProfit = Number(log.totalProfit) || 0;
       const isProfit = totalProfit >= 0;
@@ -12717,8 +12845,10 @@ class WaterFlowApp {
 
     const qtyEl = document.getElementById('packSellQty');
     const priceEl = document.getElementById('packSellPrice');
+    const saveDateEl = document.getElementById('packSellSaveDate');
     if (qtyEl) qtyEl.value = log.qty || '';
     if (priceEl) priceEl.value = log.price || '';
+    if (saveDateEl) saveDateEl.value = String(log.date || this.formatDate(new Date())).substring(0, 10);
 
     this.calculatePackSell();
 
@@ -12733,6 +12863,8 @@ class WaterFlowApp {
 
   cancelEditPackSellLog() {
     this.editingPackSellLogId = null;
+    const saveDateEl = document.getElementById('packSellSaveDate');
+    if (saveDateEl) saveDateEl.value = this.formatDate(new Date());
     const btnText = document.getElementById('btnSavePackSellToStockText');
     const cancelBtn = document.getElementById('btnCancelEditPackSellLog');
     if (btnText) btnText.textContent = 'บันทึกเข้าสต๊อกร้านค้า';
