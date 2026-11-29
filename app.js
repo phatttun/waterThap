@@ -967,7 +967,21 @@ class WaterFlowApp {
       btnOpenAddRecipeModal.addEventListener('click', (e) => {
         e.stopPropagation();
         const isOpen = recipeCreateMenu.style.display === 'block';
-        recipeCreateMenu.style.display = isOpen ? 'none' : 'block';
+        if (isOpen) {
+          recipeCreateMenu.style.display = 'none';
+          return;
+        }
+        recipeCreateMenu.style.display = 'block';
+        const card = btnOpenAddRecipeModal.closest('.figma-recipe-hero-card');
+        const menuRect = recipeCreateMenu.getBoundingClientRect();
+        const minLeft = card ? card.getBoundingClientRect().left + 8 : 8;
+        if (menuRect.left < minLeft) {
+          recipeCreateMenu.style.left = '0';
+          recipeCreateMenu.style.right = 'auto';
+        } else {
+          recipeCreateMenu.style.left = 'auto';
+          recipeCreateMenu.style.right = '0';
+        }
       });
 
       document.addEventListener('click', (e) => {
@@ -6565,11 +6579,13 @@ class WaterFlowApp {
       const supParsed = exp.supplier ? this.parseSupplier(exp.supplier) : null;
       const supLabel = supParsed && supParsed.name ? `🛒 ${supParsed.name}` : '';
       const billText = pricing && pricing.isBulk ? `บิล ฿${Number(exp.amount || 0).toLocaleString()}` : '';
+      const escapedExpId = this.escapeHtml(String(exp.id)).replace(/'/g, "\\'");
 
       return `
-        <button type="button"
-          onclick="app.selectRecipeExpenseFromPicker('${this.escapeHtml(String(exp.id)).replace(/'/g, "\\'")}')"
-          style="width:100%; text-align:left; padding:0.7rem 0.85rem; border-radius:var(--radius-md); border:1.5px solid ${isSelected ? 'var(--primary)' : 'var(--border-color)'}; background:${isSelected ? '#eff6ff' : '#ffffff'}; display:flex; align-items:center; justify-content:space-between; gap:0.75rem; cursor:pointer; transition:all 0.15s;">
+        <div role="button" tabindex="0"
+          onclick="app.selectRecipeExpenseFromPicker('${escapedExpId}')"
+          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();app.selectRecipeExpenseFromPicker('${escapedExpId}');}"
+          style="width:100%; text-align:left; padding:0.7rem 0.85rem; border-radius:var(--radius-md); border:1.5px solid ${isSelected ? 'var(--primary)' : 'var(--border-color)'}; background:${isSelected ? '#eff6ff' : '#ffffff'}; display:flex; align-items:center; justify-content:space-between; gap:0.65rem; cursor:pointer; transition:all 0.15s;">
           <div style="min-width:0; flex:1;">
             <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
               <span class="font-bold text-main" style="font-size:0.9rem;">${this.escapeHtml(exp.title || 'ไม่ระบุชื่อ')}</span>
@@ -6581,10 +6597,19 @@ class WaterFlowApp {
               ${supLabel ? `<span>• ${this.escapeHtml(supLabel)}</span>` : ''}
             </div>
           </div>
-          <span style="flex-shrink:0; font-size:0.78rem; font-weight:700; color:${isSelected ? 'var(--primary)' : '#475569'};">
-            ${isSelected ? '✓ เลือกแล้ว' : 'เลือก →'}
-          </span>
-        </button>
+          <div style="display:flex; align-items:center; gap:0.45rem; flex-shrink:0;">
+            <button type="button"
+              onclick="event.stopPropagation(); app.editIngredientFromRecipePicker('${escapedExpId}')"
+              title="แก้ไขค่าใช้จ่าย &amp; รายการสต๊อก"
+              style="padding:0.32rem 0.55rem; border-radius:var(--radius-sm); border:1px solid var(--border-color); background:#f8fafc; color:#475569; font-size:0.74rem; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:0.25rem;">
+              <i data-lucide="pencil" style="width:12px;height:12px;"></i>
+              <span>แก้ไข</span>
+            </button>
+            <span style="font-size:0.78rem; font-weight:700; color:${isSelected ? 'var(--primary)' : '#475569'};">
+              ${isSelected ? '✓ เลือกแล้ว' : 'เลือก →'}
+            </span>
+          </div>
+        </div>
       `;
     }).join('');
     this.refreshLucide();
@@ -6615,6 +6640,16 @@ class WaterFlowApp {
     const titleInput = document.getElementById('expTitle');
     if (titleInput && !titleInput.value && searchVal) {
       titleInput.value = searchVal;
+    }
+  }
+
+  editIngredientFromRecipePicker(expId) {
+    if (!expId) return;
+    this.openExpenseModal(expId);
+    this._pendingRecipeExpenseAddFromPicker = true;
+    const expModal = document.getElementById('expenseModal');
+    if (expModal) {
+      expModal.style.zIndex = '1070';
     }
   }
 
@@ -8328,6 +8363,14 @@ class WaterFlowApp {
         this._pendingRecipeExpenseAddFromPicker = false;
         const addedExp = !editId ? (this.data.expenses || [])[0] : null;
         const pickerModal = document.getElementById('recipeExpensePickerModal');
+        if (editId) {
+          document.querySelectorAll('#recipeIngredientsList .ingredient-row').forEach(row => {
+            const selVal = row.querySelector('.calc-expense-select')?.value;
+            if (selVal && String(selVal) === String(editId) && typeof row._applySelectedExpense === 'function') {
+              row._applySelectedExpense(editId);
+            }
+          });
+        }
         if (addedExp && this._activeRecipeExpenseRow && document.body.contains(this._activeRecipeExpenseRow)) {
           if (typeof this._activeRecipeExpenseRow._applySelectedExpense === 'function') {
             this._activeRecipeExpenseRow._applySelectedExpense(addedExp.id);

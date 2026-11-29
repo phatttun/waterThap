@@ -5493,7 +5493,12 @@ body {
   color: #ffffff;
   box-shadow: 0 8px 24px rgba(30, 27, 75, 0.18);
   position: relative;
-  overflow: hidden;
+  overflow: visible;
+  z-index: 20;
+}
+
+.recipe-dropdown-item:hover {
+  background: #f8fafc !important;
 }
 
 .frh-top {
