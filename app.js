@@ -10103,8 +10103,31 @@ class WaterFlowApp {
       const addQty = parseFloat(addInput?.value) || 0;
       const expenseAmount = parseFloat(priceInput?.value) || 0;
       const totalQty = currentQty + addQty;
+      const unitCostThisRound = addQty > 0 ? (expenseAmount / addQty) : 0;
+
+      let rawWeightedAvg = currentUnitCost;
+      if (totalQty > 0) {
+        rawWeightedAvg = ((currentQty * currentUnitCost) + expenseAmount) / totalQty;
+      }
 
       const rawDiff = rawWeightedAvg - currentUnitCost;
+      const dispDiff = Math.abs(rawDiff) < 0.0001 ? 0 : rawDiff;
+      const displayNewAvg = this.formatUnitCost(rawWeightedAvg);
+      const displayOldAvg = this.formatUnitCost(currentUnitCost);
+
+      const expensePreviewEl = document.getElementById('quickRestockTotalExpensePreview');
+      const totalQtyPreviewEl = document.getElementById('quickRestockTotalQtyPreview');
+      const avgEl = document.getElementById('quickRestockAvgCostPreview');
+      const diffEl = document.getElementById('quickRestockDiffLabel');
+
+      if (expensePreviewEl) {
+        expensePreviewEl.textContent = this.formatCurrency(expenseAmount);
+      }
+      if (totalQtyPreviewEl) {
+        totalQtyPreviewEl.textContent = isBulk
+          ? `${totalQty} ${unit} (~${(totalQty / crateBottles).toFixed(2).replace(/\.?0+$/, '')} ${rawUnit})`
+          : `${totalQty} ${unit}`;
+      }
 
       if (avgEl) {
         avgEl.textContent = `฿${displayNewAvg} / ${unit}`;
