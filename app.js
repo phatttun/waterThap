@@ -1745,7 +1745,7 @@ class WaterFlowApp {
     const stockFilterTabs = document.getElementById('stockFilterTabs');
     if (stockFilterTabs) {
       stockFilterTabs.addEventListener('click', (e) => {
-        const label = e.target.closest('.radio-tab');
+        const label = e.target.closest('.radio-tab, .stk-filter-tab');
         if (!label) return;
         const radio = label.querySelector('input[name="stockSubFilter"]');
         if (radio) {
@@ -9457,7 +9457,7 @@ class WaterFlowApp {
       if (list.length > 0) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="8" class="text-center py-4 text-muted">
+            <td colspan="7" class="text-center py-4 text-muted">
               สินค้าในร้านหมดสต๊อกทุกรายการ (ทั้งหมด ${list.length} รายการ ถูกย้ายไปแสดงที่หน้า 
               <a href="javascript:void(0)" onclick="app.switchTab('stock-low')" style="font-weight:700; color:var(--danger); text-decoration:underline;">
                 🚨 สินค้าใกล้หมด (เตือนซื้อ)
@@ -9468,8 +9468,8 @@ class WaterFlowApp {
       } else {
         tbody.innerHTML = `
           <tr>
-            <td colspan="8" class="text-center py-4 text-muted">
-              ยังไม่มีสินค้าในสต๊อก กดปุ่ม <b>"+ เพิ่มสินค้าใหม่เข้าสต๊อก"</b> หรือ <b>"ซิงค์จากบิลซื้อของ"</b>
+            <td colspan="7" class="text-center py-4 text-muted">
+              ยังไม่มีสินค้าในสต๊อก กดปุ่ม <b>"+ ซื้อของเข้าสต๊อก"</b> หรือ <b>"ซิงค์"</b>
             </td>
           </tr>
         `;
@@ -11001,10 +11001,12 @@ class WaterFlowApp {
 
   togglePackSellProfitDetails() {
     const body = document.getElementById('packSellProfitCardBody');
+    const card = document.getElementById('packSellProfitDailyCard');
     const btn = document.getElementById('btnTogglePackSellProfitDetails');
     if (!body) return;
     const isHidden = body.style.display === 'none';
     body.style.display = isHidden ? 'block' : 'none';
+    if (card) card.classList.toggle('open', isHidden);
     if (btn) {
       const span = btn.querySelector('span');
       if (span) span.textContent = isHidden ? 'ซ่อนรายละเอียด ▴' : 'ดูรายละเอียด ▾';
@@ -11014,10 +11016,12 @@ class WaterFlowApp {
   // สลับซ่อน/แสดงรายละเอียดกำไรเบิกขายรายวันในหน้าสต๊อก
   toggleStockProfitDetails() {
     const body = document.getElementById('stockProfitCardBody');
+    const card = document.getElementById('stockProfitDailyCard');
     const btn = document.getElementById('btnToggleStockProfitDetails');
     if (!body) return;
     const isHidden = body.style.display === 'none';
     body.style.display = isHidden ? 'block' : 'none';
+    if (card) card.classList.toggle('open', isHidden);
     if (btn) {
       const span = btn.querySelector('span');
       if (span) span.textContent = isHidden ? 'ซ่อนรายละเอียด ▴' : 'ดูรายละเอียด ▾';

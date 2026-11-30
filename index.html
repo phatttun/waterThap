@@ -1186,392 +1186,243 @@
         </div>
       </section>
 
-      <!-- TAB: STOCK (ระบบสต๊อกร้านค้า & วัตถุดิบคงคลัง - Redesigned) -->
+      <!-- TAB: STOCK (ระบบสต๊อกร้านค้า & วัตถุดิบคงคลัง - Redesigned V2) -->
       <section id="tab-stock" class="tab-pane">
-        <!-- Unified Stock Command Center Card (Clean & Scannable) -->
-        <div class="mb-4"
-          style="border-radius:16px; overflow:hidden; border:1px solid #cbd5e1; background:#ffffff; box-shadow:0 6px 24px rgba(15,23,42,0.06);">
-          <!-- Section 1: Clean Dark Hero Header + Summary -->
-          <div class="figma-expense-hero-card"
-            style="background:linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #1e3a8a 100%); border:none; border-radius:0; margin-bottom:0; padding:1.15rem 1.35rem;">
-            <!-- Top Row: Title + Actions -->
-            <div
-              style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.85rem; padding-bottom:0.9rem; border-bottom:1px solid rgba(255,255,255,0.1);">
-              <div style="display:flex; align-items:center; gap:0.8rem; min-width:0;">
-                <div class="stock-main-icon-ring"
-                  style="width:44px; height:44px; background:rgba(59,130,246,0.2); border:1.5px solid rgba(96,165,250,0.4); color:#93c5fd; flex-shrink:0;">
-                  <i data-lucide="boxes" style="width:22px; height:22px;"></i>
-                </div>
-                <div>
-                  <h2 class="stock-main-title" style="color:#ffffff; margin:0; font-size:1.22rem; font-weight:800;">
-                    ระบบสต๊อกร้านค้า &amp; คลังวัตถุดิบ</h2>
-                  <p class="stock-main-desc" style="color:#94a3b8; margin:0.15rem 0 0 0; font-size:0.78rem;">
-                    ปรับเพิ่ม-ลดสต๊อก ซิงค์ราคาต้นทุนจากบิลซื้ออัตโนมัติ
-                  </p>
-                </div>
-              </div>
-              <div class="stock-main-hero-actions"
-                style="display:flex; gap:0.45rem; flex-wrap:wrap; align-items:center;">
-                <div
-                  style="display:inline-flex; align-items:center; gap:0.35rem; background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.22); border-radius:var(--radius-sm); padding:0.25rem 0.6rem; height:36px;"
-                  title="เลือกวันที่สำหรับบันทึกเพิ่ม/ลดสต๊อก (รองรับย้อนหลัง)">
-                  <i data-lucide="calendar" style="width:14px; height:14px; color:#93c5fd; flex-shrink:0;"></i>
-                  <span
-                    style="font-size:0.74rem; color:#cbd5e1; white-space:nowrap; font-weight:600;">วันที่บันทึก:</span>
-                  <input type="date" id="stockActionDateInput" onchange="app.onStockActionDateChange()"
-                    style="background:transparent; border:none; color:#ffffff; font-size:0.8rem; font-weight:700; outline:none; cursor:pointer; color-scheme:dark;">
-                  <button type="button" id="btnStockActionDateToday" onclick="app.resetStockActionDateToToday()"
-                    style="display:none; background:rgba(255,255,255,0.22); border:none; color:#ffffff; border-radius:4px; padding:0.15rem 0.4rem; font-size:0.7rem; font-weight:700; cursor:pointer;">
-                    วันนี้
-                  </button>
-                </div>
-                <button class="btn-fastwork"
-                  style="height:36px; padding:0 0.85rem; font-size:0.82rem; background:linear-gradient(135deg, #2563eb 0%, #3b82f6 100%); color:#ffffff; font-weight:700; box-shadow:0 4px 12px rgba(37,99,235,0.3); border-color:#3b82f6;"
-                  onclick="app.openExpenseModal()">
-                  <i data-lucide="plus" style="width:15px;height:15px;"></i>
-                  <span>ซื้อของเข้าสต๊อก</span>
-                </button>
-                <button class="btn-fastwork" id="btnSyncStockFromExpenses"
-                  style="height:36px; padding:0 0.75rem; font-size:0.8rem; background:rgba(255,255,255,0.1); color:#e2e8f0; border:1px solid rgba(255,255,255,0.22); font-weight:600;"
-                  title="ซิงค์รายการซื้อของเข้าสต๊อก">
-                  <i data-lucide="refresh-cw" style="width:14px;height:14px;"></i>
-                  <span>ซิงค์</span>
-                </button>
+
+        <!-- ===== HERO HEADER ===== -->
+        <div class="stk-hero">
+          <div class="stk-hero-top">
+            <div class="stk-hero-title-wrap">
+              <div class="stk-hero-icon"><i data-lucide="boxes" style="width:22px;height:22px;"></i></div>
+              <div>
+                <h2 class="stk-hero-title">สต๊อกร้านค้า & วัตถุดิบ</h2>
+                <p class="stk-hero-sub">จัดการสินค้า ซิงค์ต้นทุนอัตโนมัติ</p>
               </div>
             </div>
-
-            <!-- Total Expense, Stock Value & Category Pills -->
-            <div style="padding-top:0.85rem;">
-              <div
-                style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:0.75rem; margin-bottom:0.75rem; align-items:stretch;">
-                <!-- ยอดจ่ายรวมทั้งหมด -->
-                <div
-                  style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); border-radius:12px; padding:0.7rem 0.9rem;">
-                  <div class="feh-top" style="margin-bottom:0.25rem;">
-                    <div class="feh-label" style="color:#cbd5e1; font-size:0.78rem;">
-                      <i data-lucide="receipt" style="width:14px;height:14px;"></i>
-                      <span>ยอดจ่ายรวมทั้งหมด</span>
-                    </div>
-                    <span class="feh-count-badge" id="stockExpTotalCount">0 รายการ</span>
-                  </div>
-                  <div class="feh-amount-wrap" style="margin-bottom:0;">
-                    <span class="feh-amount" id="stockExpCategoryTotal" style="font-size:1.5rem;">฿0</span>
-                  </div>
-                </div>
-
-                <!-- มูลค่าสต๊อกในร้านรวม -->
-                <div onclick="app.setStockFilter('all')" title="คลิกเพื่อดูสินค้าทั้งหมด"
-                  style="background:rgba(139,92,246,0.12); border:1px solid rgba(196,181,253,0.25); border-radius:12px; padding:0.7rem 0.9rem; cursor:pointer;">
-                  <div class="feh-top" style="margin-bottom:0.25rem;">
-                    <div class="feh-label" style="color:#ede9fe; font-size:0.78rem;">
-                      <i data-lucide="banknote" style="width:14px;height:14px;"></i>
-                      <span>มูลค่าสต๊อกในร้านรวม</span>
-                    </div>
-                    <span class="feh-count-badge"
-                      style="background:rgba(139,92,246,0.25); color:#ede9fe; border-color:rgba(196,181,253,0.3);">ต้นทุนจริง</span>
-                  </div>
-                  <div class="feh-amount-wrap" style="margin-bottom:0;">
-                    <span class="feh-amount" id="kpiStockTotalValue" style="color:#ddd6fe; font-size:1.5rem;">฿0</span>
-                  </div>
-                </div>
+            <div class="stk-hero-actions">
+              <div class="stk-date-chip" title="วันที่สำหรับบันทึกเพิ่ม/ลดสต๊อก">
+                <i data-lucide="calendar" style="width:14px;height:14px;color:#93c5fd;flex-shrink:0;"></i>
+                <input type="date" id="stockActionDateInput" onchange="app.onStockActionDateChange()"
+                  class="stk-date-input">
+                <button type="button" id="btnStockActionDateToday" onclick="app.resetStockActionDateToToday()"
+                  class="stk-date-today-btn" style="display:none;">วันนี้</button>
               </div>
-              <div class="feh-breakdown-row">
-                <div class="feh-stat-pill" onclick="app.setStockFilter('INGREDIENT')">
-                  <span class="pill-dot amber"></span>
-                  <span class="pill-lbl">วัตถุดิบ</span>
-                  <span class="pill-val text-amber" id="stockExpCatIngredients">฿0</span>
-                </div>
-                <div class="feh-stat-pill" onclick="app.setStockFilter('PACKAGING')">
-                  <span class="pill-dot blue"></span>
-                  <span class="pill-lbl">บรรจุภัณฑ์</span>
-                  <span class="pill-val text-primary" id="stockExpCatPackaging">฿0</span>
-                </div>
-                <div class="feh-stat-pill" onclick="app.setStockFilter('STOCK')">
-                  <span class="pill-dot purple"></span>
-                  <span class="pill-lbl">ยกลัง</span>
-                  <span class="pill-val text-purple" id="stockExpCatStock">฿0</span>
-                </div>
-                <div class="feh-stat-pill" onclick="app.setStockFilter('FRIDGE_DRINK')">
-                  <span class="pill-dot" style="background:#0284c7;"></span>
-                  <span class="pill-lbl">น้ำในตู้</span>
-                  <span class="pill-val" style="color:#0284c7;" id="stockExpCatFridgeDrink">฿0</span>
-                </div>
-                <div class="feh-stat-pill" onclick="app.setStockFilter('OTHER')">
-                  <span class="pill-dot" style="background:#64748b;"></span>
-                  <span class="pill-lbl">อื่นๆ</span>
-                  <span class="pill-val" style="color:#64748b;" id="stockExpCatOther">฿0</span>
-                </div>
-              </div>
+              <button class="stk-btn-primary" onclick="app.openExpenseModal()">
+                <i data-lucide="plus" style="width:15px;height:15px;"></i>
+                <span>ซื้อของเข้าสต๊อก</span>
+              </button>
+              <button class="stk-btn-ghost" id="btnSyncStockFromExpenses" title="ซิงค์รายการซื้อของเข้าสต๊อก">
+                <i data-lucide="refresh-cw" style="width:14px;height:14px;"></i>
+                <span>ซิงค์</span>
+              </button>
             </div>
           </div>
 
-          <!-- Section 2: Clean Compact Daily Stock Profit Strip (Collapsible Details) -->
-          <div id="stockProfitDailyCard" style="background:#f8fafc; border-top:1px solid #e2e8f0;">
-            <div class="card-header space-between"
-              style="flex-wrap:wrap; gap:0.65rem; background:#ffffff; padding:0.75rem 1.25rem; border-bottom:1px solid #f1f5f9;">
-              <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap;">
-                <div
-                  style="width:32px; height:32px; background:#ecfdf5; color:#059669; border:1px solid #a7f3d0; border-radius:9px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
-                  <i data-lucide="trending-up" style="width:17px; height:17px;"></i>
-                </div>
-                <div>
-                  <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
-                    <span class="font-bold text-main" style="font-size:0.92rem;">กำไรเบิกขายน้ำในตู้</span>
-                    <span id="stockProfitDayTotalVal"
-                      style="font-size:0.95rem; font-weight:800; color:#15803d; background:#f0fdf4; border:1px solid #bbf7d0; padding:0.1rem 0.55rem; border-radius:9999px;">+฿0.00</span>
-                  </div>
-                  <span class="text-xs text-muted" id="stockProfitDateDisplayLabel">ประจำวันที่ -</span>
-                </div>
+          <!-- ===== KPI STRIP ===== -->
+          <div class="stk-kpi-strip">
+            <div class="stk-kpi-card">
+              <div class="stk-kpi-top">
+                <i data-lucide="receipt" style="width:14px;height:14px;"></i>
+                <span>ยอดจ่ายรวม</span>
+                <span class="stk-kpi-badge" id="stockExpTotalCount">0 รายการ</span>
               </div>
-
-              <div class="stock-profit-date-tools"
-                style="display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap;">
-                <button type="button" class="btn-outline-fastwork btn-sm" onclick="app.changeStockProfitDate(-1)"
-                  title="ย้อนดูวันก่อนหน้า" style="height:30px; padding:0 0.5rem;">
-                  <i data-lucide="chevron-left" style="width:14px;height:14px;"></i>
-                </button>
-                <input type="date" id="stockProfitDatePicker" class="form-input-sm"
-                  style="font-weight:700; height:30px; padding:0.15rem 0.45rem; font-size:0.78rem;"
-                  onchange="app.setStockProfitDate(this.value)">
-                <button type="button" class="btn-outline-fastwork btn-sm" onclick="app.changeStockProfitDate(1)"
-                  title="ดูวันถัดไป" style="height:30px; padding:0 0.5rem;">
-                  <i data-lucide="chevron-right" style="width:14px;height:14px;"></i>
-                </button>
-                <button type="button" class="btn-secondary btn-sm" id="btnStockProfitToday"
-                  onclick="app.setStockProfitDateToToday()"
-                  style="height:30px; padding:0 0.55rem; font-size:0.75rem; font-weight:600;">
-                  วันนี้
-                </button>
-                <button type="button" class="btn-outline-fastwork btn-sm" onclick="app.openStockProfitHistoryModal()"
-                  style="height:30px; padding:0 0.65rem; font-size:0.75rem; color:#059669; border-color:#a7f3d0; background:#ecfdf5; font-weight:700;">
-                  <i data-lucide="history" style="width:13px;height:13px;"></i>
-                  <span>ประวัติทั้งหมด</span>
-                </button>
-                <button type="button" class="btn-outline-fastwork btn-sm" id="btnToggleStockProfitDetails"
-                  onclick="app.toggleStockProfitDetails()"
-                  style="height:30px; padding:0 0.65rem; font-size:0.75rem; font-weight:700;">
-                  <span>ดูรายละเอียด ▾</span>
-                </button>
-              </div>
+              <div class="stk-kpi-val" id="stockExpCategoryTotal">฿0</div>
             </div>
-
-            <!-- Collapsible Body (Hidden by default to keep page clean) -->
-            <div id="stockProfitCardBody" style="display:none; padding:0.9rem 1.25rem; border-top:1px solid #e2e8f0;">
-              <div
-                style="display:grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap:0.6rem; margin-bottom:0.8rem;">
-                <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:0.55rem 0.75rem;">
-                  <div class="text-xs text-muted">💵 ยอดขายรวม</div>
-                  <div class="font-bold text-main" id="stockProfitDayRevenueVal"
-                    style="font-size:1rem; margin-top:2px;">฿0.00</div>
-                </div>
-                <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:0.55rem 0.75rem;">
-                  <div class="text-xs text-muted">📉 ต้นทุนสินค้ารวม</div>
-                  <div class="font-bold text-muted" id="stockProfitDayCostVal" style="font-size:1rem; margin-top:2px;">
-                    ฿0.00</div>
-                </div>
-                <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:0.55rem 0.75rem;">
-                  <div class="text-xs text-muted">📊 อัตรากำไรเฉลี่ย</div>
-                  <div class="font-bold text-success" id="stockProfitDayMarginVal"
-                    style="font-size:1rem; margin-top:2px;">0%</div>
-                </div>
-                <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:0.55rem 0.75rem;">
-                  <div class="text-xs text-muted">📦 เบิกขายไป</div>
-                  <div class="font-bold text-primary" id="stockProfitDayItemsCountVal"
-                    style="font-size:1rem; margin-top:2px;">0 รายการ</div>
-                </div>
+            <div class="stk-kpi-card stk-kpi-purple" onclick="app.setStockFilter('all')" title="ดูสินค้าทั้งหมด">
+              <div class="stk-kpi-top">
+                <i data-lucide="banknote" style="width:14px;height:14px;"></i>
+                <span>มูลค่าสต๊อกรวม</span>
+                <span class="stk-kpi-badge stk-badge-purple">ต้นทุนจริง</span>
               </div>
-
-              <!-- Day Items Mini List Feed -->
-              <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:0.75rem 0.85rem;">
-                <div
-                  style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.45rem;">
-                  <span class="text-xs font-bold text-main">รายการเบิกขายในวันดังกล่าว:</span>
-                  <div
-                    style="display:flex; align-items:center; gap:0.45rem; flex:1; justify-content:flex-end; min-width:170px;">
-                    <div style="position:relative; flex:1; max-width:210px; min-width:130px;">
-                      <i data-lucide="search"
-                        style="position:absolute; left:8px; top:50%; transform:translateY(-50%); width:13px; height:13px; color:#94a3b8; pointer-events:none;"></i>
-                      <input type="text" id="stockProfitDaySearchInput" class="form-input-sm"
-                        placeholder="ค้นหาชื่อสินค้า..." oninput="app.renderStockProfitCard()"
-                        onchange="app.renderStockProfitCard()" onsearch="app.renderStockProfitCard()"
-                        style="height:28px; width:100%; padding-left:1.65rem; padding-right:1.5rem; font-size:0.75rem; background:#ffffff;">
-                      <button type="button" id="stockProfitDaySearchClearBtn"
-                        onclick="app.clearSearchInput('stockProfitDaySearchInput', 'renderStockProfitCard')"
-                        title="ล้างคำค้นหา"
-                        style="display:none; position:absolute; right:4px; top:50%; transform:translateY(-50%); background:none; border:none; color:#94a3b8; cursor:pointer; font-size:0.8rem; line-height:1; padding:1px 4px;">
-                        ✕
-                      </button>
-                    </div>
-                    <span class="text-xs text-muted" id="stockProfitDayItemsDetailBadge" style="white-space:nowrap;">0
-                      ชิ้น</span>
-                  </div>
-                </div>
-                <div id="stockProfitDayItemsList"
-                  style="max-height:165px; overflow-y:auto; display:flex; flex-direction:column; gap:0.35rem;">
-                  <!-- Rendered by JS -->
-                </div>
-              </div>
+              <div class="stk-kpi-val" id="kpiStockTotalValue">฿0</div>
             </div>
           </div>
 
-          <!-- Section 2B: Separate Daily Pack-Sell Profit Strip -->
-          <div id="packSellProfitDailyCard" style="background:#fffbeb; border-top:1px solid #fde68a;">
-            <div class="card-header space-between"
-              style="flex-wrap:wrap; gap:0.65rem; background:#ffffff; padding:0.75rem 1.25rem; border-bottom:1px solid #fef3c7;">
-              <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap;">
-                <div
-                  style="width:32px; height:32px; background:#fff7ed; color:#d97706; border:1px solid #fed7aa; border-radius:9px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
-                  <i data-lucide="package" style="width:17px; height:17px;"></i>
-                </div>
-                <div>
-                  <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
-                    <span class="font-bold text-main" style="font-size:0.92rem;">กำไรเบิกขายของแพ็คขาย</span>
-                    <span id="packSellProfitDayTotalVal"
-                      style="font-size:0.95rem; font-weight:800; color:#b45309; background:#fffbeb; border:1px solid #fde68a; padding:0.1rem 0.55rem; border-radius:9999px;">+฿0.00</span>
-                  </div>
-                  <span class="text-xs text-muted" id="packSellProfitDateDisplayLabel">ประจำวันที่ -</span>
-                </div>
-              </div>
-
-              <div class="stock-profit-date-tools" style="display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap;">
-                <button type="button" class="btn-outline-fastwork btn-sm" id="btnTogglePackSellProfitDetails"
-                  onclick="app.togglePackSellProfitDetails()"
-                  style="height:30px; padding:0 0.65rem; font-size:0.75rem; font-weight:700;">
-                  <span>ดูรายละเอียด ▾</span>
-                </button>
-              </div>
+          <!-- ===== CATEGORY CHIPS ===== -->
+          <div class="stk-cat-chips">
+            <div class="stk-chip" onclick="app.setStockFilter('INGREDIENT')">
+              <span class="stk-chip-dot amber"></span>วัตถุดิบ
+              <span class="stk-chip-val" id="stockExpCatIngredients">฿0</span>
             </div>
-
-            <div id="packSellProfitCardBody" style="display:none; padding:0.9rem 1.25rem; border-top:1px solid #fde68a;">
-              <div
-                style="display:grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap:0.6rem; margin-bottom:0.8rem;">
-                <div style="background:#ffffff; border:1px solid #fde68a; border-radius:10px; padding:0.55rem 0.75rem;">
-                  <div class="text-xs text-muted">ยอดขายแพ็คขาย</div>
-                  <div class="font-bold text-main" id="packSellProfitDayRevenueVal" style="font-size:1rem; margin-top:2px;">฿0.00</div>
-                </div>
-                <div style="background:#ffffff; border:1px solid #fde68a; border-radius:10px; padding:0.55rem 0.75rem;">
-                  <div class="text-xs text-muted">ต้นทุนแพ็คขาย</div>
-                  <div class="font-bold text-muted" id="packSellProfitDayCostVal" style="font-size:1rem; margin-top:2px;">฿0.00</div>
-                </div>
-                <div style="background:#ffffff; border:1px solid #fde68a; border-radius:10px; padding:0.55rem 0.75rem;">
-                  <div class="text-xs text-muted">อัตรากำไรเฉลี่ย</div>
-                  <div class="font-bold text-success" id="packSellProfitDayMarginVal" style="font-size:1rem; margin-top:2px;">0%</div>
-                </div>
-                <div style="background:#ffffff; border:1px solid #fde68a; border-radius:10px; padding:0.55rem 0.75rem;">
-                  <div class="text-xs text-muted">เบิกขายไป</div>
-                  <div class="font-bold text-primary" id="packSellProfitDayItemsCountVal" style="font-size:1rem; margin-top:2px;">0 รายการ</div>
-                </div>
-              </div>
-
-              <div style="background:#ffffff; border:1px solid #fde68a; border-radius:10px; padding:0.75rem 0.85rem;">
-                <div class="space-between align-center mb-2">
-                  <span class="text-xs font-bold text-main">รายการเบิกขายของแพ็คขายในวันดังกล่าว:</span>
-                  <span class="text-xs text-muted" id="packSellProfitDayItemsDetailBadge">0 ชิ้น</span>
-                </div>
-                <div id="packSellProfitDayItemsList"
-                  style="max-height:165px; overflow-y:auto; display:flex; flex-direction:column; gap:0.35rem;">
-                </div>
-              </div>
+            <div class="stk-chip" onclick="app.setStockFilter('PACKAGING')">
+              <span class="stk-chip-dot blue"></span>บรรจุภัณฑ์
+              <span class="stk-chip-val" id="stockExpCatPackaging">฿0</span>
+            </div>
+            <div class="stk-chip" onclick="app.setStockFilter('STOCK')">
+              <span class="stk-chip-dot purple"></span>ยกลัง
+              <span class="stk-chip-val" id="stockExpCatStock">฿0</span>
+            </div>
+            <div class="stk-chip" onclick="app.setStockFilter('FRIDGE_DRINK')">
+              <span class="stk-chip-dot cyan"></span>น้ำในตู้
+              <span class="stk-chip-val" id="stockExpCatFridgeDrink">฿0</span>
+            </div>
+            <div class="stk-chip" onclick="app.setStockFilter('OTHER')">
+              <span class="stk-chip-dot gray"></span>อื่นๆ
+              <span class="stk-chip-val" id="stockExpCatOther">฿0</span>
             </div>
           </div>
         </div>
 
-        <!-- Interactive Inventory Workspace Card -->
-        <div class="card mb-4" style="box-shadow: 0 4px 20px rgba(0,0,0,0.06); border: 1px solid var(--border-color);">
-          <div class="card-header space-between"
-            style="flex-wrap:wrap; gap:0.75rem; background:#fbfcfe; padding:1rem 1.25rem;">
-            <!-- Category Radio Filter Tabs -->
-            <div class="filter-group">
-              <div class="radio-tab-group" id="stockFilterTabs">
-                <label class="radio-tab">
-                  <input type="radio" name="stockSubFilter" value="all" checked>
-                  <span id="tabFilterAllText">มีสต๊อก (0)</span>
-                </label>
-                <label class="radio-tab">
-                  <input type="radio" name="stockSubFilter" value="low">
-                  <span id="tabFilterLowText" style="color:var(--danger); font-weight:700;">⚠️ เตือนซื้อ (0)</span>
-                </label>
-                <label class="radio-tab">
-                  <input type="radio" name="stockSubFilter" value="INGREDIENT">
-                  <span>🍵 วัตถุดิบชงน้ำ</span>
-                </label>
-                <label class="radio-tab">
-                  <input type="radio" name="stockSubFilter" value="PACKAGING">
-                  <span>🥤 บรรจุภัณฑ์</span>
-                </label>
-                <label class="radio-tab">
-                  <input type="radio" name="stockSubFilter" value="FRIDGE_DRINK">
-                  <span>🧊 น้ำขายในตู้</span>
-                </label>
-                <label class="radio-tab">
-                  <input type="radio" name="stockSubFilter" value="STOCK">
-                  <span>📦 สำเร็จรูป/ลัง</span>
-                </label>
-                <label class="radio-tab">
-                  <input type="radio" name="stockSubFilter" value="OTHER">
-                  <span>🛠️ อื่นๆ</span>
-                </label>
-                <label class="radio-tab">
-                  <input type="radio" name="stockSubFilter" value="PACK_SELL">
-                  <span>📦 ของแพ็คขาย</span>
-                </label>
+        <!-- ===== PROFIT ACCORDIONS ===== -->
+        <div class="stk-profit-wrap">
+          <!-- น้ำในตู้ Profit -->
+          <div class="stk-accord" id="stockProfitDailyCard">
+            <div class="stk-accord-header" onclick="app.toggleStockProfitDetails()">
+              <div class="stk-accord-left">
+                <div class="stk-accord-icon stk-icon-green"><i data-lucide="trending-up" style="width:16px;height:16px;"></i></div>
+                <div>
+                  <div class="stk-accord-title">
+                    กำไรเบิกขายน้ำในตู้
+                    <span class="stk-accord-val green" id="stockProfitDayTotalVal">+฿0.00</span>
+                  </div>
+                  <span class="stk-accord-sub" id="stockProfitDateDisplayLabel">ประจำวันที่ -</span>
+                </div>
+              </div>
+              <div class="stk-accord-tools">
+                <button type="button" class="stk-tool-btn" onclick="event.stopPropagation();app.changeStockProfitDate(-1)" title="วันก่อนหน้า">
+                  <i data-lucide="chevron-left" style="width:14px;height:14px;"></i>
+                </button>
+                <input type="date" id="stockProfitDatePicker" class="stk-tool-date"
+                  onclick="event.stopPropagation()" onchange="app.setStockProfitDate(this.value)">
+                <button type="button" class="stk-tool-btn" onclick="event.stopPropagation();app.changeStockProfitDate(1)" title="วันถัดไป">
+                  <i data-lucide="chevron-right" style="width:14px;height:14px;"></i>
+                </button>
+                <button type="button" class="stk-tool-btn stk-tool-label" id="btnStockProfitToday"
+                  onclick="event.stopPropagation();app.setStockProfitDateToToday()">วันนี้</button>
+                <button type="button" class="stk-tool-btn stk-tool-label stk-tool-green"
+                  onclick="event.stopPropagation();app.openStockProfitHistoryModal()">
+                  <i data-lucide="history" style="width:13px;height:13px;"></i> ประวัติ
+                </button>
+                <button type="button" class="stk-tool-btn" id="btnToggleStockProfitDetails">
+                  <i data-lucide="chevron-down" style="width:14px;height:14px;" class="stk-accord-arrow"></i>
+                </button>
               </div>
             </div>
-
-            <!-- Search & Quick Filter Tools -->
-            <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
-              <div class="input-with-affix" style="width:230px;">
-                <span class="affix-left" style="color:var(--text-muted);"><i data-lucide="search"
-                    style="width:15px;height:15px;"></i></span>
-                <input type="text" id="stockSearchInput" class="form-input" placeholder="ค้นหาชื่อ, หมวด, แหล่งซื้อ..."
-                  style="height:36px; padding-left:2.2rem; font-size:0.875rem;">
+            <div id="stockProfitCardBody" class="stk-accord-body" style="display:none;">
+              <div class="stk-profit-grid">
+                <div class="stk-profit-metric">
+                  <span class="stk-profit-metric-lbl">💵 ยอดขาย</span>
+                  <span class="stk-profit-metric-val" id="stockProfitDayRevenueVal">฿0.00</span>
+                </div>
+                <div class="stk-profit-metric">
+                  <span class="stk-profit-metric-lbl">📉 ต้นทุน</span>
+                  <span class="stk-profit-metric-val muted" id="stockProfitDayCostVal">฿0.00</span>
+                </div>
+                <div class="stk-profit-metric">
+                  <span class="stk-profit-metric-lbl">📊 กำไรเฉลี่ย</span>
+                  <span class="stk-profit-metric-val green" id="stockProfitDayMarginVal">0%</span>
+                </div>
+                <div class="stk-profit-metric">
+                  <span class="stk-profit-metric-lbl">📦 เบิกขาย</span>
+                  <span class="stk-profit-metric-val blue" id="stockProfitDayItemsCountVal">0 รายการ</span>
+                </div>
               </div>
-              <button type="button" id="stockSortOrder" class="sort-order-toggle" data-order="newest"
-                title="คลิกเพื่อสลับ ล่าสุด / เก่าสุด">
-                <i data-lucide="arrow-up" class="sort-arrow-icon"></i>
+              <div class="stk-profit-list-wrap">
+                <div class="stk-profit-list-head">
+                  <span class="stk-profit-list-title">รายการเบิกขาย</span>
+                  <div class="stk-profit-list-tools">
+                    <div class="stk-inline-search">
+                      <i data-lucide="search" style="width:12px;height:12px;" class="stk-search-ico"></i>
+                      <input type="text" id="stockProfitDaySearchInput" class="stk-search-input"
+                        placeholder="ค้นหา..." oninput="app.renderStockProfitCard()"
+                        onchange="app.renderStockProfitCard()" onsearch="app.renderStockProfitCard()">
+                      <button type="button" id="stockProfitDaySearchClearBtn" class="stk-search-clear"
+                        onclick="app.clearSearchInput('stockProfitDaySearchInput', 'renderStockProfitCard')"
+                        style="display:none;">✕</button>
+                    </div>
+                    <span class="stk-profit-list-badge" id="stockProfitDayItemsDetailBadge">0 ชิ้น</span>
+                  </div>
+                </div>
+                <div id="stockProfitDayItemsList" class="stk-profit-items"></div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- ===== INVENTORY WORKSPACE ===== -->
+        <div class="stk-workspace">
+          <!-- Filter Toolbar -->
+          <div class="stk-toolbar">
+            <div class="stk-filter-scroll" id="stockFilterTabs">
+              <label class="stk-filter-tab">
+                <input type="radio" name="stockSubFilter" value="all" checked>
+                <span id="tabFilterAllText">มีสต๊อก (0)</span>
+              </label>
+              <label class="stk-filter-tab stk-filter-warn">
+                <input type="radio" name="stockSubFilter" value="low">
+                <span id="tabFilterLowText">⚠️ เตือนซื้อ (0)</span>
+              </label>
+              <label class="stk-filter-tab">
+                <input type="radio" name="stockSubFilter" value="INGREDIENT">
+                <span>🍵 วัตถุดิบ</span>
+              </label>
+              <label class="stk-filter-tab">
+                <input type="radio" name="stockSubFilter" value="PACKAGING">
+                <span>🥤 บรรจุภัณฑ์</span>
+              </label>
+              <label class="stk-filter-tab">
+                <input type="radio" name="stockSubFilter" value="FRIDGE_DRINK">
+                <span>🧊 น้ำในตู้</span>
+              </label>
+              <label class="stk-filter-tab">
+                <input type="radio" name="stockSubFilter" value="STOCK">
+                <span>📦 สำเร็จรูป</span>
+              </label>
+              <label class="stk-filter-tab">
+                <input type="radio" name="stockSubFilter" value="OTHER">
+                <span>🛠️ อื่นๆ</span>
+              </label>
+              <label class="stk-filter-tab">
+                <input type="radio" name="stockSubFilter" value="PACK_SELL">
+                <span>📦 แพ็คขาย</span>
+              </label>
+            </div>
+            <div class="stk-toolbar-right">
+              <div class="stk-search-box">
+                <i data-lucide="search" style="width:15px;height:15px;" class="stk-search-ico"></i>
+                <input type="text" id="stockSearchInput" class="stk-search-field"
+                  placeholder="ค้นหาชื่อ, หมวด...">
+              </div>
+              <button type="button" id="stockSortOrder" class="stk-sort-btn" data-order="newest" title="สลับเรียงลำดับ">
+                <i data-lucide="arrow-up" class="sort-arrow-icon" style="width:14px;height:14px;"></i>
                 <span class="sort-text">ล่าสุด</span>
               </button>
-              <button type="button" class="btn-outline-fastwork btn-sm" id="btnOpenBulkSellingPrice"
-                onclick="app.openBulkSellingPriceModal()"
-                style="height:36px; padding:0 0.75rem; font-size:0.8rem; font-weight:700; color:#059669; border-color:#a7f3d0; background:#ecfdf5; display:inline-flex; align-items:center; gap:0.35rem; white-space:nowrap;"
-                title="ตั้งราคาขาย/หน่วยทีละหลายรายการ">
+              <button type="button" class="stk-action-btn" id="btnOpenBulkSellingPrice"
+                onclick="app.openBulkSellingPriceModal()" title="ตั้งราคาขาย">
                 <i data-lucide="tag" style="width:14px;height:14px;"></i>
-                <span>ตั้งราคาขาย</span>
+                <span>ราคาขาย</span>
               </button>
             </div>
           </div>
 
-          <div class="card-body p-0">
-            <!-- Out of Stock Notice Banner -->
-            <div id="stockOutOfStockNoticeBanner"
-              style="display:none; margin:0.85rem 1.25rem 0.5rem; background:linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%); border:1.5px solid #fecaca; border-radius:var(--radius-sm); padding:0.65rem 1rem; align-items:center; justify-content:space-between; gap:0.5rem; flex-wrap:wrap;">
-              <div style="display:flex; align-items:center; gap:0.55rem;">
-                <span style="font-size:1.25rem;">🚨</span>
-                <div>
-                  <b style="color:#991b1b; font-size:0.875rem;" id="stockOutOfStockBannerTitle">มีสินค้าหมดสต๊อก (0
-                    รายการ)</b>
-                  <div class="text-xs" style="color:#b91c1c;">ระบบได้ย้ายรายการที่สต๊อกเหลือ 0
-                    ไปแสดงที่ศูนย์สั่งซื้อด่วนเรียบร้อยแล้ว</div>
-                </div>
+          <!-- Out of Stock Banner -->
+          <div id="stockOutOfStockNoticeBanner" class="stk-oos-banner" style="display:none;">
+            <div class="stk-oos-left">
+              <span style="font-size:1.15rem;">🚨</span>
+              <div>
+                <b id="stockOutOfStockBannerTitle">มีสินค้าหมดสต๊อก (0 รายการ)</b>
+                <div class="stk-oos-sub">ย้ายไปแสดงที่หน้าสินค้าใกล้หมดแล้ว</div>
               </div>
-              <button type="button" class="btn btn-sm" onclick="app.switchTab('stock-low')"
-                style="background:#dc2626; color:#ffffff; border:none; padding:0.35rem 0.75rem; border-radius:var(--radius-sm); font-size:0.8rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:0.35rem; box-shadow:0 2px 6px rgba(220,38,38,0.25);">
-                <span>ดูในหน้าสินค้าใกล้หมด/สั่งด่วน</span>
-                <i data-lucide="arrow-right" style="width:14px;height:14px;"></i>
-              </button>
             </div>
-            <div class="table-responsive">
+            <button type="button" class="stk-oos-btn" onclick="app.switchTab('stock-low')">
+              ดูรายการ <i data-lucide="arrow-right" style="width:14px;height:14px;"></i>
+            </button>
+          </div>
+
+          <!-- Stock Items Container -->
+          <div class="stk-items-container">
+            <div class="table-responsive stk-table-wrap">
               <table class="fastwork-table stock-redesigned-table">
                 <thead>
                   <tr>
-                    <th style="width: 110px;">สถานะ</th>
-                    <th>รายการสินค้า / วัตถุดิบ</th>
-                    <th style="width: 130px;">หมวดหมู่</th>
-                    <th style="width: 180px; text-align: center;">ปรับยอดคงเหลือ (+ / -)</th>
-
-                    <th style="width: 120px;">ต้นทุน/หน่วย</th>
-                    <th style="width: 130px;">มูลค่าคงคลัง</th>
-                    <th class="text-center" style="width: 100px;">จัดการ</th>
+                    <th style="width:100px;">สถานะ</th>
+                    <th>สินค้า / วัตถุดิบ</th>
+                    <th style="width:120px;">หมวดหมู่</th>
+                    <th style="width:170px; text-align:center;">ปรับยอด (+ / -)</th>
+                    <th style="width:110px;">ต้นทุน/หน่วย</th>
+                    <th style="width:120px;">มูลค่าคงคลัง</th>
+                    <th class="text-center" style="width:90px;">จัดการ</th>
                   </tr>
                 </thead>
                 <tbody id="stockTableBody">
@@ -1839,31 +1690,29 @@
         </div>
       </section>
 
-      <!-- TAB: PACK SELL (คำนวณการขาย / 📦 แพ็คขาย) -->
+      <!-- TAB: PACK SELL (คำนวณการขาย / แพ็คขาย) -->
       <section id="tab-pack-sell" class="tab-pane">
-        <div class="ds-page-container">
+        <div class="ds-page-container ps-page">
 
           <!-- Compact Hero Header -->
-          <div class="ds-hero-banner mb-4">
+          <div class="ds-hero-banner ps-hero mb-3">
             <div class="ds-hero-left">
-              <div class="ds-hero-icon"
-                style="background:rgba(245,158,11,0.2); border-color:rgba(251,191,36,0.45); color:#fcd34d;">
+              <div class="ds-hero-icon ps-hero-icon">
                 <i data-lucide="package"></i>
               </div>
               <div>
-                <div class="ds-hero-eyebrow" style="color:#fcd34d;">PACK SELL &amp; COST CALCULATOR</div>
-                <h2 class="ds-hero-title">📦 แพ็คขาย &amp; คำนวณต้นทุน</h2>
+                <div class="ds-hero-eyebrow ps-hero-eyebrow">PACK SELL &amp; COST CALCULATOR</div>
+                <h2 class="ds-hero-title">แพ็คขาย &amp; คำนวณต้นทุน</h2>
                 <p class="ds-hero-sub">เลือกวัตถุดิบและบรรจุภัณฑ์ คำนวณกำไรต่อชิ้น แล้วนำเข้าสต๊อกได้ทันที</p>
               </div>
             </div>
             <div class="ds-hero-stats">
-              <div class="ds-hero-stat-pill ds-hero-date-pill"
-                style="background:rgba(255,255,255,0.14); border-color:rgba(255,255,255,0.28);">
-                <label class="ds-hero-stat-lbl" for="packSellSaveDate"
-                  style="color:#e2e8f0; cursor:pointer; white-space:nowrap;">📅
-                  วันที่บันทึก</label>
-                <input type="date" id="packSellSaveDate" class="form-input ds-hero-date-input"
-                  style="height:30px; margin-top:3px; padding:0.15rem 0.45rem; font-size:0.82rem; font-weight:700; background:#ffffff; color:#0f172a; border:none; border-radius:7px; min-width:0;">
+              <div class="ds-hero-stat-pill ds-hero-date-pill ps-hero-date-pill">
+                <label class="ds-hero-stat-lbl ps-date-lbl" for="packSellSaveDate">
+                  <i data-lucide="calendar"></i>
+                  <span>วันที่บันทึก</span>
+                </label>
+                <input type="date" id="packSellSaveDate" class="form-input ds-hero-date-input ps-date-input">
               </div>
               <div class="ds-hero-stat-pill">
                 <span class="ds-hero-stat-lbl">ขายรวม (ประวัติ)</span>
@@ -1873,16 +1722,64 @@
                 <span class="ds-hero-stat-lbl">รายรับรวม (ประวัติ)</span>
                 <strong class="ds-hero-stat-val" id="psHeroTotalHistoryRevenue">฿0</strong>
               </div>
-              <div class="ds-hero-stat-pill"
-                style="background:rgba(16,185,129,0.22); border-color:rgba(52,211,153,0.45);">
-                <span class="ds-hero-stat-lbl" style="color:#a7f3d0;">ยอดรวมกำไรของแพ็คขาย</span>
-                <strong class="ds-hero-stat-val" id="psHeroTotalHistoryProfit" style="color:#6ee7b7;">+฿0.00</strong>
+              <div class="ds-hero-stat-pill ps-hero-profit-pill">
+                <span class="ds-hero-stat-lbl">ยอดรวมกำไรของแพ็คขาย</span>
+                <strong class="ds-hero-stat-val" id="psHeroTotalHistoryProfit">+฿0.00</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- กำไรเบิกขายแพ็คขาย (Daily Profit Accordion) -->
+          <div class="card ds-section-card ps-profit-card mb-3" id="packSellProfitDailyCard">
+            <div class="card-header ds-card-header ps-profit-header" onclick="app.togglePackSellProfitDetails()">
+              <div class="ps-profit-header-left">
+                <div class="ps-profit-icon">
+                  <i data-lucide="trending-up"></i>
+                </div>
+                <div class="ps-profit-title-group">
+                  <div class="ps-profit-title-row">
+                    <span>กำไรเบิกขายแพ็คขาย</span>
+                    <span class="ps-profit-badge" id="packSellProfitDayTotalVal">+฿0.00</span>
+                  </div>
+                  <span class="ps-profit-sub" id="packSellProfitDateDisplayLabel">ประจำวันที่ -</span>
+                </div>
+              </div>
+              <button type="button" class="ps-profit-toggle-btn" id="btnTogglePackSellProfitDetails" aria-label="ดูรายละเอียดกำไรเบิกขายแพ็คขาย">
+                <span class="ps-profit-toggle-text">ดูรายละเอียด ▾</span>
+                <i data-lucide="chevron-down" class="ps-profit-arrow"></i>
+              </button>
+            </div>
+            <div id="packSellProfitCardBody" class="ps-profit-body" style="display:none;">
+              <div class="ps-profit-metrics">
+                <div class="ps-profit-metric">
+                  <span class="ps-profit-metric-lbl"><i data-lucide="banknote"></i> ยอดขาย</span>
+                  <span class="ps-profit-metric-val" id="packSellProfitDayRevenueVal">฿0.00</span>
+                </div>
+                <div class="ps-profit-metric">
+                  <span class="ps-profit-metric-lbl"><i data-lucide="wallet"></i> ต้นทุน</span>
+                  <span class="ps-profit-metric-val is-muted" id="packSellProfitDayCostVal">฿0.00</span>
+                </div>
+                <div class="ps-profit-metric">
+                  <span class="ps-profit-metric-lbl"><i data-lucide="percent"></i> กำไรเฉลี่ย</span>
+                  <span class="ps-profit-metric-val is-green" id="packSellProfitDayMarginVal">0%</span>
+                </div>
+                <div class="ps-profit-metric">
+                  <span class="ps-profit-metric-lbl"><i data-lucide="package-check"></i> เบิกขาย</span>
+                  <span class="ps-profit-metric-val is-primary" id="packSellProfitDayItemsCountVal">0 รายการ</span>
+                </div>
+              </div>
+              <div class="ps-profit-list-wrap">
+                <div class="ps-profit-list-head">
+                  <span class="ps-profit-list-title">รายการเบิกขาย</span>
+                  <span class="ps-profit-list-badge" id="packSellProfitDayItemsDetailBadge">0 ชิ้น</span>
+                </div>
+                <div id="packSellProfitDayItemsList" class="ps-profit-items"></div>
               </div>
             </div>
           </div>
 
           <!-- Responsive 2-Column Workspace -->
-          <div class="ds-workspace-grid">
+          <div class="ds-workspace-grid ps-workspace-grid">
 
             <!-- Left Column: Steps 1, 2, 3 -->
             <div class="ds-col">
@@ -1891,23 +1788,22 @@
               <div class="card ds-section-card mb-3">
                 <div class="card-header ds-card-header space-between">
                   <div class="card-header-title">
-                    <span class="ds-step-badge">1</span>
+                    <span class="ds-step-badge ps-step-badge">1</span>
                     <i data-lucide="layers"></i>
                     <span>เลือกวัตถุดิบ</span>
                   </div>
-                  <span class="pill-tag blue-tag" id="packSellMatCountBadge"
-                    style="font-size:0.74rem; font-weight:700;">0 รายการ</span>
+                  <span class="pill-tag blue-tag ps-count-pill" id="packSellMatCountBadge">0 รายการ</span>
                 </div>
-                <div class="card-body" style="padding:1rem;">
+                <div class="card-body ps-card-body">
                   <button type="button" class="btn-outline-fastwork ps-picker-btn" id="btnOpenPackSellMatModal"
                     onclick="app.openPackSellPickerModal('MATERIAL')">
-                    <span style="display:inline-flex; align-items:center; gap:0.45rem; font-weight:600;">
-                      <i data-lucide="list-plus" style="width:16px;height:16px;color:var(--primary);"></i>
+                    <span class="ps-picker-btn-label">
+                      <i data-lucide="list-plus" class="ps-ico-primary"></i>
                       <span>เลือกวัตถุดิบ (เลือกได้หลายรายการ)</span>
                     </span>
-                    <i data-lucide="chevron-right" style="width:16px;height:16px;color:#94a3b8;"></i>
+                    <i data-lucide="chevron-right" class="ps-ico-muted"></i>
                   </button>
-                  <div id="packSellMaterialInfo" class="pack-sell-info-box" style="display:none; margin-top:0.65rem;">
+                  <div id="packSellMaterialInfo" class="pack-sell-info-box ps-info-box" style="display:none;">
                   </div>
                 </div>
               </div>
@@ -1916,23 +1812,22 @@
               <div class="card ds-section-card mb-3">
                 <div class="card-header ds-card-header space-between">
                   <div class="card-header-title">
-                    <span class="ds-step-badge">2</span>
+                    <span class="ds-step-badge ps-step-badge">2</span>
                     <i data-lucide="box"></i>
                     <span>เลือกบรรจุภัณฑ์</span>
                   </div>
-                  <span class="pill-tag orange-tag" id="packSellPkgCountBadge"
-                    style="font-size:0.74rem; font-weight:700;">0 รายการ</span>
+                  <span class="pill-tag orange-tag ps-count-pill" id="packSellPkgCountBadge">0 รายการ</span>
                 </div>
-                <div class="card-body" style="padding:1rem;">
+                <div class="card-body ps-card-body">
                   <button type="button" class="btn-outline-fastwork ps-picker-btn" id="btnOpenPackSellPkgModal"
                     onclick="app.openPackSellPickerModal('PACKAGING')">
-                    <span style="display:inline-flex; align-items:center; gap:0.45rem; font-weight:600;">
-                      <i data-lucide="package-plus" style="width:16px;height:16px;color:#d97706;"></i>
+                    <span class="ps-picker-btn-label">
+                      <i data-lucide="package-plus" class="ps-ico-amber"></i>
                       <span>เลือกบรรจุภัณฑ์ (เลือกได้หลายรายการ)</span>
                     </span>
-                    <i data-lucide="chevron-right" style="width:16px;height:16px;color:#94a3b8;"></i>
+                    <i data-lucide="chevron-right" class="ps-ico-muted"></i>
                   </button>
-                  <div id="packSellPackagingInfo" class="pack-sell-info-box" style="display:none; margin-top:0.65rem;">
+                  <div id="packSellPackagingInfo" class="pack-sell-info-box ps-info-box" style="display:none;">
                   </div>
                 </div>
               </div>
@@ -1941,24 +1836,24 @@
               <div class="card ds-section-card mb-3">
                 <div class="card-header ds-card-header">
                   <div class="card-header-title">
-                    <span class="ds-step-badge">3</span>
+                    <span class="ds-step-badge ps-step-badge">3</span>
                     <i data-lucide="calculator"></i>
                     <span>จำนวนที่แพ็คได้ &amp; ราคาขาย</span>
                   </div>
                 </div>
-                <div class="card-body" style="padding:1rem;">
+                <div class="card-body ps-card-body">
                   <div class="ps-qty-price-grid">
                     <div>
-                      <label class="form-label text-sm font-bold" for="packSellQty">จำนวนที่แพ็คได้ (ชิ้น)</label>
-                      <input type="number" id="packSellQty" class="form-input font-bold" placeholder="เช่น 20" min="1"
-                        step="1" style="height:42px; text-align:center;">
+                      <label class="form-label ps-field-label" for="packSellQty">จำนวนที่แพ็คได้ (ชิ้น)</label>
+                      <input type="number" id="packSellQty" class="form-input font-bold ps-num-input" placeholder="เช่น 20" min="1"
+                        step="1">
                     </div>
                     <div id="packSellSinglePriceWrap">
-                      <label class="form-label text-sm font-bold" for="packSellPrice">ราคาขายต่อชิ้น (บาท)</label>
+                      <label class="form-label ps-field-label" for="packSellPrice">ราคาขายต่อชิ้น (บาท)</label>
                       <div class="input-with-affix">
                         <span class="affix-left">฿</span>
-                        <input type="number" id="packSellPrice" class="form-input font-bold text-primary"
-                          placeholder="เช่น 15" min="0" step="0.5" style="height:42px; text-align:center;">
+                        <input type="number" id="packSellPrice" class="form-input font-bold text-primary ps-num-input"
+                          placeholder="เช่น 15" min="0" step="0.5">
                       </div>
                     </div>
                   </div>
@@ -1977,14 +1872,10 @@
 
                     <div id="packSellBundleWrap" style="display:none;">
                       <div class="ps-bundle-presets">
-                        <button type="button" class="ps-bundle-chip" onclick="app.applyPackSellBundlePreset(2, 5)">2
-                          ชิ้น 5฿</button>
-                        <button type="button" class="ps-bundle-chip" onclick="app.applyPackSellBundlePreset(2, 10)">2
-                          ชิ้น 10฿</button>
-                        <button type="button" class="ps-bundle-chip" onclick="app.applyPackSellBundlePreset(3, 10)">3
-                          ชิ้น 10฿</button>
-                        <button type="button" class="ps-bundle-chip" onclick="app.applyPackSellBundlePreset(3, 20)">3
-                          ชิ้น 20฿</button>
+                        <button type="button" class="ps-bundle-chip" onclick="app.applyPackSellBundlePreset(2, 5)">2 ชิ้น 5฿</button>
+                        <button type="button" class="ps-bundle-chip" onclick="app.applyPackSellBundlePreset(2, 10)">2 ชิ้น 10฿</button>
+                        <button type="button" class="ps-bundle-chip" onclick="app.applyPackSellBundlePreset(3, 10)">3 ชิ้น 10฿</button>
+                        <button type="button" class="ps-bundle-chip" onclick="app.applyPackSellBundlePreset(3, 20)">3 ชิ้น 20฿</button>
                       </div>
                       <div class="ps-bundle-inputs-row">
                         <div class="ps-bundle-field">
@@ -2021,16 +1912,19 @@
               </div>
 
               <!-- Step 4: ผลคำนวณ -->
-              <div id="packSellResultSection" class="ds-result-card" style="display:none;">
+              <div id="packSellResultSection" class="ds-result-card ps-result-card" style="display:none;">
                 <div class="ds-result-header">
-                  <span class="ds-result-check">4</span>
+                  <span class="ds-result-check ps-step-badge">4</span>
                   <span>ผลคำนวณต้นทุนและกำไร</span>
                 </div>
 
                 <div class="pack-sell-result-grid">
                   <!-- ต้นทุน -->
                   <div class="pack-sell-result-card cost-card">
-                    <div class="pack-sell-result-title">💰 ต้นทุน</div>
+                    <div class="pack-sell-result-title">
+                      <i data-lucide="wallet"></i>
+                      <span>ต้นทุน</span>
+                    </div>
                     <div class="pack-sell-result-row">
                       <span>วัตถุดิบ / ชิ้น</span>
                       <strong id="psResMaterialCostPer">฿0.00</strong>
@@ -2047,7 +1941,10 @@
 
                   <!-- รายรับ & กำไร -->
                   <div class="pack-sell-result-card profit-card">
-                    <div class="pack-sell-result-title">📈 รายรับ &amp; กำไร</div>
+                    <div class="pack-sell-result-title">
+                      <i data-lucide="trending-up"></i>
+                      <span>รายรับ &amp; กำไร</span>
+                    </div>
                     <div class="pack-sell-result-row">
                       <span>ราคาขาย / ชิ้น</span>
                       <strong id="psResSellPricePer">฿0.00</strong>
@@ -2061,36 +1958,33 @@
                       <strong id="psResProfitPer" class="text-green">฿0.00</strong>
                     </div>
                     <div class="pack-sell-result-row highlight-total">
-                      <span>🎯 กำไรรวมทั้งหมด</span>
+                      <span><i data-lucide="target"></i> กำไรรวมทั้งหมด</span>
                       <strong id="psResTotalProfit" class="text-green">฿0.00</strong>
                     </div>
                   </div>
                 </div>
 
                 <!-- สรุปภาพรวม -->
-                <div class="pack-sell-summary-banner" id="packSellSummaryBanner" style="margin-top:0.75rem;"></div>
+                <div class="pack-sell-summary-banner ps-summary-banner" id="packSellSummaryBanner"></div>
 
                 <!-- ระบุชื่อสินค้าก่อนบันทึกเข้าสต๊อก -->
-                <div class="ps-product-name-box" style="margin-top:0.85rem;">
-                  <label class="form-label text-sm font-bold" for="packSellProductNameInput"
-                    style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; margin-bottom:0.35rem;">
+                <div class="ps-product-name-box">
+                  <label class="form-label ps-field-label ps-field-label-split" for="packSellProductNameInput">
                     <span>ชื่อสินค้าในสต๊อก</span>
-                    <span class="text-xs text-muted" style="font-weight:500;">แก้ไขได้ตามต้องการ</span>
+                    <span class="ps-field-hint">แก้ไขได้ตามต้องการ</span>
                   </label>
-                  <input type="text" id="packSellProductNameInput" class="form-input font-semibold"
-                    placeholder="ระบบจะตั้งชื่อให้อัตโนมัติ หรือพิมพ์ชื่อสินค้าเอง..." style="height:40px;">
+                  <input type="text" id="packSellProductNameInput" class="form-input font-semibold ps-text-input"
+                    placeholder="ระบบจะตั้งชื่อให้อัตโนมัติ หรือพิมพ์ชื่อสินค้าเอง...">
                 </div>
 
                 <!-- ปุ่มบันทึกเข้าสต๊อกร้านค้า -->
-                <div style="display:flex; gap:0.5rem; margin-top:1rem; flex-wrap:wrap;">
-                  <button type="button" class="btn-fastwork ds-save-btn" id="btnSavePackSellToStock"
-                    style="flex:1; min-width:200px; height:44px; font-size:0.95rem;">
-                    <i data-lucide="boxes" style="width:18px;height:18px;"></i>
+                <div class="ps-save-actions">
+                  <button type="button" class="btn-fastwork ds-save-btn ps-save-btn" id="btnSavePackSellToStock">
+                    <i data-lucide="boxes"></i>
                     <span id="btnSavePackSellToStockText">บันทึกเข้าสต๊อกร้านค้า</span>
                   </button>
-                  <button type="button" class="btn-secondary" id="btnCancelEditPackSellLog"
-                    onclick="app.cancelEditPackSellLog()"
-                    style="display:none; height:44px; padding:0 0.9rem; font-size:0.85rem; font-weight:600;">
+                  <button type="button" class="btn-secondary ps-cancel-edit-btn" id="btnCancelEditPackSellLog"
+                    onclick="app.cancelEditPackSellLog()" style="display:none;">
                     ยกเลิกแก้ไข
                   </button>
                 </div>
@@ -2101,50 +1995,37 @@
 
           <!-- ประวัติของแพ็คขาย (Full Width) -->
           <div class="card ds-section-card mt-2 mb-3">
-            <div class="card-header ds-card-header space-between" style="flex-wrap:wrap; gap:0.65rem;">
+            <div class="card-header ds-card-header ps-history-header">
               <div class="card-header-title">
                 <i data-lucide="history"></i>
                 <span>ประวัติของแพ็คขาย</span>
-                <span class="pill-tag blue-tag" id="packSellHistoryCount" style="font-size:0.75rem; font-weight:700;">0
-                  รายการ</span>
+                <span class="pill-tag blue-tag ps-count-pill" id="packSellHistoryCount">0 รายการ</span>
               </div>
-              <div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
-                <div style="position:relative; min-width:170px;">
-                  <i data-lucide="search"
-                    style="position:absolute; left:9px; top:50%; transform:translateY(-50%); width:14px; height:14px; color:#94a3b8; pointer-events:none;"></i>
-                  <input type="text" id="packSellHistorySearch" class="form-input-sm"
+              <div class="ps-history-tools">
+                <div class="ps-history-search-wrap">
+                  <i data-lucide="search" class="ps-history-search-ico"></i>
+                  <input type="text" id="packSellHistorySearch" class="form-input-sm ps-history-search-input"
                     placeholder="ค้นหาชื่อสินค้า, วัตถุดิบ..." oninput="app.renderPackSellHistory()"
-                    onchange="app.renderPackSellHistory()" onsearch="app.renderPackSellHistory()"
-                    style="height:32px; font-size:0.78rem; padding-left:28px; padding-right:24px; width:100%;">
-                  <button type="button" id="packSellHistorySearchClearBtn"
+                    onchange="app.renderPackSellHistory()" onsearch="app.renderPackSellHistory()">
+                  <button type="button" id="packSellHistorySearchClearBtn" class="ps-history-search-clear"
                     onclick="app.clearSearchInput('packSellHistorySearch', 'renderPackSellHistory')" title="ล้างคำค้นหา"
-                    style="display:none; position:absolute; right:5px; top:50%; transform:translateY(-50%); background:none; border:none; color:#94a3b8; cursor:pointer; font-size:0.8rem; line-height:1; padding:2px 4px;">
-                    ✕
-                  </button>
+                    style="display:none;">✕</button>
                 </div>
-                <button type="button" id="btnPsHistoryTodayFilter" class="btn-outline-fastwork btn-sm"
-                  onclick="app.setPsHistoryDateFilter('today')"
-                  style="height:32px; font-size:0.76rem; padding:0 0.65rem; font-weight:700;">
-                  วันนี้
-                </button>
-                <input type="date" id="packSellHistoryDateFilter" class="form-input-sm"
-                  onchange="app.renderPackSellHistory()" title="เลือกวันที่ต้องการดูรายรับ-กำไร"
-                  style="height:32px; font-size:0.78rem; font-weight:600;">
-                <button type="button" id="btnPsHistoryAllFilter" class="btn-secondary btn-sm"
-                  onclick="app.setPsHistoryDateFilter('all')"
-                  style="display:none; height:32px; font-size:0.76rem; padding:0 0.65rem; font-weight:700;">
-                  ทุกวัน
-                </button>
+                <button type="button" id="btnPsHistoryTodayFilter" class="btn-outline-fastwork btn-sm ps-tool-btn"
+                  onclick="app.setPsHistoryDateFilter('today')">วันนี้</button>
+                <input type="date" id="packSellHistoryDateFilter" class="form-input-sm ps-tool-date"
+                  onchange="app.renderPackSellHistory()" title="เลือกวันที่ต้องการดูรายรับ-กำไร">
+                <button type="button" id="btnPsHistoryAllFilter" class="btn-secondary btn-sm ps-tool-btn"
+                  onclick="app.setPsHistoryDateFilter('all')" style="display:none;">ทุกวัน</button>
               </div>
             </div>
-            <div class="card-body" style="padding:1rem;">
+            <div class="card-body ps-card-body">
               <!-- Filtered Day / Total Revenue-Profit Summary -->
-              <div id="psHistoryFilteredSummary"
-                style="display:none; margin-bottom:0.9rem; background:#f8fafc; border:1px solid #e2e8f0; border-radius:var(--radius-md); padding:0.75rem 0.9rem;">
+              <div id="psHistoryFilteredSummary" class="ps-history-summary" style="display:none;">
                 <!-- Rendered by JS -->
               </div>
               <div id="packSellHistoryList" class="ds-history-grid">
-                <div class="figma-tx-empty" style="padding:1.5rem 1rem; grid-column:1 / -1;">
+                <div class="figma-tx-empty ps-empty-history">
                   <div class="figma-tx-empty-icon"><i data-lucide="inbox"></i></div>
                   <div class="figma-tx-empty-title">ยังไม่มีประวัติของแพ็คขาย</div>
                   <div class="figma-tx-empty-desc">คำนวณแล้วกด "บันทึกเข้าสต๊อกร้านค้า" เพื่อเก็บประวัติที่นี่</div>
