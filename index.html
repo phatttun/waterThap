@@ -1316,8 +1316,7 @@
                 </div>
                 <div>
                   <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
-                    <span class="font-bold text-main" style="font-size:0.92rem;">กำไรเบิกขายน้ำในตู้ &amp;
-                      แพ็คขาย</span>
+                    <span class="font-bold text-main" style="font-size:0.92rem;">กำไรเบิกขายน้ำในตู้</span>
                     <span id="stockProfitDayTotalVal"
                       style="font-size:0.95rem; font-weight:800; color:#15803d; background:#f0fdf4; border:1px solid #bbf7d0; padding:0.1rem 0.55rem; border-radius:9999px;">+฿0.00</span>
                   </div>
@@ -1410,6 +1409,67 @@
                 <div id="stockProfitDayItemsList"
                   style="max-height:165px; overflow-y:auto; display:flex; flex-direction:column; gap:0.35rem;">
                   <!-- Rendered by JS -->
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section 2B: Separate Daily Pack-Sell Profit Strip -->
+          <div id="packSellProfitDailyCard" style="background:#fffbeb; border-top:1px solid #fde68a;">
+            <div class="card-header space-between"
+              style="flex-wrap:wrap; gap:0.65rem; background:#ffffff; padding:0.75rem 1.25rem; border-bottom:1px solid #fef3c7;">
+              <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap;">
+                <div
+                  style="width:32px; height:32px; background:#fff7ed; color:#d97706; border:1px solid #fed7aa; border-radius:9px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+                  <i data-lucide="package" style="width:17px; height:17px;"></i>
+                </div>
+                <div>
+                  <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+                    <span class="font-bold text-main" style="font-size:0.92rem;">กำไรเบิกขายของแพ็คขาย</span>
+                    <span id="packSellProfitDayTotalVal"
+                      style="font-size:0.95rem; font-weight:800; color:#b45309; background:#fffbeb; border:1px solid #fde68a; padding:0.1rem 0.55rem; border-radius:9999px;">+฿0.00</span>
+                  </div>
+                  <span class="text-xs text-muted" id="packSellProfitDateDisplayLabel">ประจำวันที่ -</span>
+                </div>
+              </div>
+
+              <div class="stock-profit-date-tools" style="display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap;">
+                <button type="button" class="btn-outline-fastwork btn-sm" id="btnTogglePackSellProfitDetails"
+                  onclick="app.togglePackSellProfitDetails()"
+                  style="height:30px; padding:0 0.65rem; font-size:0.75rem; font-weight:700;">
+                  <span>ดูรายละเอียด ▾</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="packSellProfitCardBody" style="display:none; padding:0.9rem 1.25rem; border-top:1px solid #fde68a;">
+              <div
+                style="display:grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap:0.6rem; margin-bottom:0.8rem;">
+                <div style="background:#ffffff; border:1px solid #fde68a; border-radius:10px; padding:0.55rem 0.75rem;">
+                  <div class="text-xs text-muted">ยอดขายแพ็คขาย</div>
+                  <div class="font-bold text-main" id="packSellProfitDayRevenueVal" style="font-size:1rem; margin-top:2px;">฿0.00</div>
+                </div>
+                <div style="background:#ffffff; border:1px solid #fde68a; border-radius:10px; padding:0.55rem 0.75rem;">
+                  <div class="text-xs text-muted">ต้นทุนแพ็คขาย</div>
+                  <div class="font-bold text-muted" id="packSellProfitDayCostVal" style="font-size:1rem; margin-top:2px;">฿0.00</div>
+                </div>
+                <div style="background:#ffffff; border:1px solid #fde68a; border-radius:10px; padding:0.55rem 0.75rem;">
+                  <div class="text-xs text-muted">อัตรากำไรเฉลี่ย</div>
+                  <div class="font-bold text-success" id="packSellProfitDayMarginVal" style="font-size:1rem; margin-top:2px;">0%</div>
+                </div>
+                <div style="background:#ffffff; border:1px solid #fde68a; border-radius:10px; padding:0.55rem 0.75rem;">
+                  <div class="text-xs text-muted">เบิกขายไป</div>
+                  <div class="font-bold text-primary" id="packSellProfitDayItemsCountVal" style="font-size:1rem; margin-top:2px;">0 รายการ</div>
+                </div>
+              </div>
+
+              <div style="background:#ffffff; border:1px solid #fde68a; border-radius:10px; padding:0.75rem 0.85rem;">
+                <div class="space-between align-center mb-2">
+                  <span class="text-xs font-bold text-main">รายการเบิกขายของแพ็คขายในวันดังกล่าว:</span>
+                  <span class="text-xs text-muted" id="packSellProfitDayItemsDetailBadge">0 ชิ้น</span>
+                </div>
+                <div id="packSellProfitDayItemsList"
+                  style="max-height:165px; overflow-y:auto; display:flex; flex-direction:column; gap:0.35rem;">
                 </div>
               </div>
             </div>
@@ -2415,6 +2475,11 @@
                   <span>นำเข้าไฟล์สำรองข้อมูล (Import JSON)</span>
                   <input type="file" id="importFileInput" accept=".json" style="display:none;">
                 </label>
+                <button type="button" class="btn-outline-fastwork" id="btnRestoreAutoBackup"
+                  onclick="app.restoreFromAutoBackup()">
+                  <i data-lucide="history"></i>
+                  <span>กู้คืนจากสำรองอัตโนมัติ (Local / Cloud)</span>
+                </button>
               </div>
             </div>
           </div>

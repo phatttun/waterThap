@@ -69,6 +69,11 @@ class WaterFlowApp {
     };
     this.currentStockFilter = 'all';
 
+    this.resetAllDataAuthorized = false;
+    this._cloudSyncReady = false;
+    this._lastCloudStats = null;
+    this._lastCloudBackupPushAt = 0;
+
     this.initElements();
     this.bindEvents();
     this.initViews();
@@ -267,9 +272,68 @@ class WaterFlowApp {
     return changed;
   }
 
+  getDataStats(d) {
+    if (!d || typeof d !== 'object') {
+      return { dailySales: 0, expenses: 0, recipes: 0, stockItems: 0, drinkSalesLogs: 0, packSellLogs: 0, stockLogs: 0, total: 0 };
+    }
+    const dailySales = Array.isArray(d.dailySales) ? d.dailySales.length : 0;
+    const expenses = Array.isArray(d.expenses) ? d.expenses.length : 0;
+    const recipes = Array.isArray(d.recipes) ? d.recipes.length : 0;
+    const stockItems = Array.isArray(d.stockItems) ? d.stockItems.length : 0;
+    const drinkSalesLogs = Array.isArray(d.drinkSalesLogs) ? d.drinkSalesLogs.length : 0;
+    const packSellLogs = Array.isArray(d.packSellLogs) ? d.packSellLogs.length : 0;
+    const stockLogs = Array.isArray(d.stockLogs) ? d.stockLogs.length : 0;
+    return {
+      dailySales, expenses, recipes, stockItems, drinkSalesLogs, packSellLogs, stockLogs,
+      total: dailySales + expenses + recipes + stockItems + drinkSalesLogs + packSellLogs
+    };
+  }
+
+  isSuspectedDataWipe(prevStats, nextStats) {
+    if (!prevStats || prevStats.total === 0) return false;
+    if (nextStats.total === 0) return true;
+    // Detect if major collections were suddenly wiped to 0 while previously non-empty
+    if (prevStats.recipes > 0 && nextStats.recipes === 0) return true;
+    if (prevStats.expenses > 0 && nextStats.expenses === 0) return true;
+    if (prevStats.stockItems > 0 && nextStats.stockItems === 0) return true;
+    // Detect >50% sudden drop across collections (when at least 4 records were present)
+    if (prevStats.total >= 4 && nextStats.total < Math.floor(prevStats.total * 0.5)) return true;
+    return false;
+  }
+
   saveData(customData = null, syncToCloud = true) {
     const d = customData || this.data;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(d));
+    const json = JSON.stringify(d);
+    localStorage.setItem(STORAGE_KEY, json);
+
+    // Keep automatic rolling & 7-day daily safety backups whenever meaningful data exists
+    const stats = this.getDataStats(d);
+    if (stats.total > 0) {
+      try {
+        const prevBackupRaw = localStorage.getItem(`${STORAGE_KEY}_backup`);
+        const prevBackupStats = prevBackupRaw ? this.getDataStats(JSON.parse(prevBackupRaw)) : null;
+        if (!this.isSuspectedDataWipe(prevBackupStats, stats)) {
+          localStorage.setItem(`${STORAGE_KEY}_backup`, json);
+        }
+        const todayKey = `${STORAGE_KEY}_daily_${this.formatDate(new Date())}`;
+        const prevDailyRaw = localStorage.getItem(todayKey);
+        const prevDailyStats = prevDailyRaw ? this.getDataStats(JSON.parse(prevDailyRaw)) : null;
+        if (!prevDailyStats || stats.total >= prevDailyStats.total) {
+          localStorage.setItem(todayKey, json);
+        }
+        // Prune daily backups older than 7 days
+        const cutoff = new Date();
+        cutoff.setDate(cutoff.getDate() - 7);
+        const cutoffStr = this.formatDate(cutoff);
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith(`${STORAGE_KEY}_daily_`)) {
+            const dPart = k.replace(`${STORAGE_KEY}_daily_`, '');
+            if (dPart < cutoffStr) localStorage.removeItem(k);
+          }
+        }
+      } catch (e) { /* ignore quota errors */ }
+    }
 
     if (syncToCloud) {
       this.pushDataToCloud(d);
@@ -300,9 +364,18 @@ class WaterFlowApp {
           (payload) => {
             if (payload && payload.new && payload.new.data) {
               const remoteData = payload.new.data;
+              const remoteStats = this.getDataStats(remoteData);
+              const localStats = this.getDataStats(this.data);
+              if (this.isSuspectedDataWipe(localStats, remoteStats)) {
+                console.warn('Blocked suspected realtime data wipe from remote:', remoteStats, 'local:', localStats);
+                return;
+              }
+              this._lastCloudStats = remoteStats;
+
               const localJson = JSON.stringify(this.data);
               const remoteJson = JSON.stringify(remoteData);
               if (localJson !== remoteJson) {
+                try { localStorage.setItem(`${STORAGE_KEY}_pre_sync`, localJson); } catch (e) {}
                 this.data = remoteData;
                 this.saveData(remoteData, false); // save to localStorage without re-pushing
                 this.renderAllViews();
@@ -339,34 +412,66 @@ class WaterFlowApp {
       }
 
       if (data && data.data) {
+        const remote = data.data;
+        const remoteStats = this.getDataStats(remote);
+        const localStats = this.getDataStats(this.data);
+
+        this._cloudSyncReady = true;
+        this._lastCloudStats = remoteStats;
+
+        if (this.isSuspectedDataWipe(localStats, remoteStats)) {
+          // Protect richer local data from being wiped by an empty/incomplete cloud record
+          console.warn('Protected local data from incomplete cloud snapshot:', remoteStats, 'local:', localStats);
+          await this.pushDataToCloud(this.data, { force: true });
+          this.updateCloudSyncUI('online', 'เชื่อมต่อคลาวด์แล้ว');
+          return;
+        }
+
+        // Save pre-sync snapshot before applying remote data
+        if (localStats.total > 0) {
+          try { localStorage.setItem(`${STORAGE_KEY}_pre_sync`, JSON.stringify(this.data)); } catch (e) {}
+        }
+
         // If remote data exists, sync it and run migrations
-        this.data = data.data;
+        this.data = remote;
         const migrated = this.migrateData(this.data);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+        this.saveData(this.data, false);
         if (migrated) {
           await this.pushDataToCloud(this.data);
         }
         this.renderAllViews();
         this.updateCloudSyncUI('online', 'เชื่อมต่อคลาวด์แล้ว');
       } else {
+        this._cloudSyncReady = true;
         // If first time and no record in Supabase yet, push current local data to seed Supabase
         await this.pushDataToCloud(this.data);
       }
     } catch (e) {
+      this._cloudSyncReady = true;
       console.warn('pullDataFromCloud exception:', e);
       this.updateCloudSyncUI('offline', 'ออฟไลน์');
     }
   }
 
-  async pushDataToCloud(dataToPush) {
+  async pushDataToCloud(dataToPush, options = {}) {
     if (!supabaseClient) return;
+    if (!this._cloudSyncReady && !options.force) return;
+
+    const nextStats = this.getDataStats(dataToPush);
+    if (!options.force && !this._explicitResetAuthorized && this.isSuspectedDataWipe(this._lastCloudStats, nextStats)) {
+      console.warn('Blocked suspected cloud overwrite!', { cloud: this._lastCloudStats, next: nextStats });
+      this.showToast('⚠️ ระบบป้องกันการทับข้อมูลบนคลาวด์อัตโนมัติทำงาน (พบข้อมูลลดลงผิดปกติ)', 'warning');
+      return;
+    }
+
     this.updateCloudSyncUI('syncing', 'กำลังซิงค์...');
 
     try {
+      const nowIso = new Date().toISOString();
       const payload = {
         id: SUPABASE_CONFIG.storeId,
         data: dataToPush,
-        updated_at: new Date().toISOString()
+        updated_at: nowIso
       };
 
       const { error } = await supabaseClient
@@ -377,12 +482,97 @@ class WaterFlowApp {
         console.warn('Supabase push error:', error);
         this.updateCloudSyncUI('offline', 'ซิงค์ไม่สำเร็จ (เซฟในเครื่องแล้ว)');
       } else {
+        this._lastCloudStats = nextStats;
         this.updateCloudSyncUI('online', 'ซิงค์ทุกเครื่องแล้ว');
+
+        // Also keep an automatic daily backup row in Supabase (at most once every 3 mins)
+        const nowMs = Date.now();
+        if (nextStats.total > 0 && (nowMs - (this._lastCloudBackupPushAt || 0) > 180000)) {
+          this._lastCloudBackupPushAt = nowMs;
+          const backupId = `${SUPABASE_CONFIG.storeId}_backup_${this.formatDate(new Date())}`;
+          supabaseClient
+            .from('app_store')
+            .upsert({ id: backupId, data: dataToPush, updated_at: nowIso }, { onConflict: 'id' })
+            .then(({ error: bErr }) => { if (bErr) console.warn('Cloud daily backup skipped:', bErr); });
+        }
       }
     } catch (e) {
       console.warn('pushDataToCloud exception:', e);
       this.updateCloudSyncUI('offline', 'ออฟไลน์ (เซฟในเครื่องแล้ว)');
     }
+  }
+
+  async restoreFromAutoBackup() {
+    const candidates = [];
+    const tryAddLocal = (key, label) => {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        const st = this.getDataStats(parsed);
+        if (st.total > 0) {
+          candidates.push({ source: 'local', label, data: parsed, stats: st });
+        }
+      } catch (e) {}
+    };
+
+    tryAddLocal(`${STORAGE_KEY}_backup`, 'สำรองอัตโนมัติล่าสุด (ในเครื่อง)');
+    tryAddLocal(`${STORAGE_KEY}_pre_sync`, 'สำรองก่อนซิงค์คลาวด์ (ในเครื่อง)');
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(`${STORAGE_KEY}_daily_`)) {
+        const dStr = k.replace(`${STORAGE_KEY}_daily_`, '');
+        tryAddLocal(k, `สำรองรายวัน ${this.formatThaiDate(dStr)} (ในเครื่อง)`);
+      }
+    }
+
+    if (supabaseClient) {
+      try {
+        const { data: rows } = await supabaseClient
+          .from('app_store')
+          .select('id, data, updated_at')
+          .like('id', `${SUPABASE_CONFIG.storeId}_backup_%`)
+          .order('updated_at', { ascending: false })
+          .limit(7);
+        if (Array.isArray(rows)) {
+          rows.forEach(r => {
+            if (r && r.data) {
+              const st = this.getDataStats(r.data);
+              if (st.total > 0) {
+                const dStr = String(r.id).replace(`${SUPABASE_CONFIG.storeId}_backup_`, '');
+                candidates.push({ source: 'cloud', label: `สำรองบนคลาวด์ (${this.formatThaiDate(dStr)})`, data: r.data, stats: st });
+              }
+            }
+          });
+        }
+      } catch (e) {
+        console.warn('Could not query cloud backups:', e);
+      }
+    }
+
+    if (candidates.length === 0) {
+      this.showToast('ไม่พบข้อมูลสำรองอัตโนมัติในเครื่องหรือบนคลาวด์', 'warning');
+      return;
+    }
+
+    // Pick the candidate with the highest total records
+    candidates.sort((a, b) => b.stats.total - a.stats.total);
+    const best = candidates[0];
+    const ok = await this.showConfirm({
+      title: 'กู้คืนข้อมูลจากสำรองอัตโนมัติ',
+      message: `พบข้อมูลจาก "${best.label}"`,
+      detail: `สูตรชง ${best.stats.recipes} · บิลซื้อ ${best.stats.expenses} · สต๊อก ${best.stats.stockItems} · ยอดขาย ${best.stats.dailySales} วัน`,
+      confirmText: 'กู้คืนข้อมูลนี้',
+      variant: 'primary'
+    });
+    if (!ok) return;
+
+    this.data = best.data;
+    this.migrateData(this.data);
+    this.saveData(this.data, true);
+    await this.pushDataToCloud(this.data, { force: true });
+    this.renderAllViews();
+    this.showToast('กู้คืนข้อมูลสำรองอัตโนมัติเรียบร้อยแล้ว!', 'success');
   }
 
   updateCloudSyncUI(status, label) {
@@ -1703,12 +1893,18 @@ class WaterFlowApp {
     if (modal) modal.classList.remove('active');
   }
 
-  resetAllData() {
-    this.data = JSON.parse(JSON.stringify(DEFAULT_DATA));
-    this.saveData(this.data, true);
-    this.closeResetAllModal();
-    this.initViews();
-    this.showToast('ลบข้อมูลทั้งหมดเรียบร้อยแล้ว คืนค่าระบบกลับเป็นค่าเริ่มต้น', 'success');
+  async resetAllData() {
+    this._explicitResetAuthorized = true;
+    try {
+      this.data = JSON.parse(JSON.stringify(DEFAULT_DATA));
+      this.saveData(this.data, true);
+      await this.pushDataToCloud(this.data, { force: true });
+      this.closeResetAllModal();
+      this.initViews();
+      this.showToast('ลบข้อมูลทั้งหมดเรียบร้อยแล้ว คืนค่าระบบกลับเป็นค่าเริ่มต้น', 'success');
+    } finally {
+      this._explicitResetAuthorized = false;
+    }
   }
 
   initViews() {
@@ -2934,12 +3130,33 @@ class WaterFlowApp {
     this.updateDailyLivePreview();
   }
 
+  splitNotePartsOutsideBrackets(noteStr) {
+    if (!noteStr) return [];
+    const parts = [];
+    let buf = '';
+    let depth = 0;
+    for (let i = 0; i < noteStr.length; i++) {
+      const ch = noteStr[i];
+      if (ch === '[') depth++;
+      else if (ch === ']' && depth > 0) depth--;
+      if (depth === 0 && ch === ',' && noteStr[i + 1] === ' ') {
+        if (buf.trim()) parts.push(buf.trim());
+        buf = '';
+        i++;
+      } else {
+        buf += ch;
+      }
+    }
+    if (buf.trim()) parts.push(buf.trim());
+    return parts;
+  }
+
   saveDailyRevenue() {
     const date = document.getElementById('dailyFormDate').value;
     const revenue = parseFloat(document.getElementById('dailyFormRevenue').value) || 0;
     // ต้นทุนดึงจากระบบอัตโนมัติ
     const cost = parseFloat(document.getElementById('dailyFormCost').value) || 0;
-    const note = document.getElementById('dailyFormNote').value.trim();
+    let note = document.getElementById('dailyFormNote').value.trim();
     const profit = revenue - cost;
 
     if (!date) {
@@ -2953,6 +3170,19 @@ class WaterFlowApp {
     const dailyRent = costInfo.dailyRent;
 
     if (existingIndex !== -1) {
+      // Preserve auto-logged sales notes (น้ำชง, เบิกขายน้ำในตู้, แพ็คขาย) if user edited/cleared the note box
+      const prevNote = this.data.dailySales[existingIndex].note || '';
+      const autoNotePattern = /^(?:💰\s*ขายน้ำชง|ขาย\s+.+?\(กำไร)/;
+      const prevAutoParts = this.splitNotePartsOutsideBrackets(prevNote).filter(p => autoNotePattern.test(p));
+      if (prevAutoParts.length > 0) {
+        const newParts = this.splitNotePartsOutsideBrackets(note);
+        const newPartsSet = new Set(newParts);
+        const missingAuto = prevAutoParts.filter(p => !newPartsSet.has(p));
+        if (missingAuto.length > 0) {
+          note = [...missingAuto, ...newParts].join(', ');
+        }
+      }
+
       this.data.dailySales[existingIndex] = {
         ...this.data.dailySales[existingIndex],
         revenue,
@@ -10157,8 +10387,23 @@ return allExpenses.some(e => {
 });
   }
 
-// รวบรวมข้อมูลกำไรสต๊อกสำหรับวันที่กำหนด
-getStockProfitDataForDate(targetDateStr) {
+isPackSellLogEntry(log) {
+  if (!log) return false;
+  if (log.category === 'PACK_SELL') return true;
+  if (log.itemId) {
+    const matchById = (this.data.stockItems || []).find(x => x && String(x.id) === String(log.itemId));
+    if (matchById && matchById.category === 'PACK_SELL') return true;
+  }
+  if (log.itemName) {
+    const matchByName = (this.data.stockItems || []).find(x => x && x.name === log.itemName);
+    if (matchByName && matchByName.category === 'PACK_SELL') return true;
+    if (String(log.itemName).toLowerCase().includes('(แพ็คขาย')) return true;
+  }
+  return false;
+}
+
+// รวบรวมข้อมูลกำไรสต๊อกสำหรับวันที่กำหนด (แยกน้ำในตู้ 'fridge' กับ แพ็คขาย 'pack_sell')
+getStockProfitDataForDate(targetDateStr, mode = 'fridge') {
   const logs = this.data.stockLogs || [];
   const dateLogs = logs.filter(l => l.date === targetDateStr && (l.actionType === 'USE' || l.actionType === 'DIRECT_SET' || Number(l.changeQty) < 0));
 
@@ -10182,6 +10427,10 @@ getStockProfitDataForDate(targetDateStr) {
       const lName = log.itemName.toLowerCase();
       if (lName.includes('แก้ว') || lName.includes('ฝา') || lName.includes('หลอด') || lName.includes('ถุงแก้ว') || lName.includes('ถุงหิ้ว')) return;
     }
+
+    const isPackSell = this.isPackSellLogEntry(log);
+    if (mode === 'fridge' && isPackSell) return;
+    if (mode === 'pack_sell' && !isPackSell) return;
 
     if (!log.id) {
       log.id = 'log_' + Date.now() + Math.random().toString(36).substring(2, 5);
@@ -10409,8 +10658,8 @@ renderStockProfitCard() {
     }
   }
 
-  // Get Data
-  const data = this.getStockProfitDataForDate(this.selectedStockProfitDate);
+  // Get Data (เฉพาะน้ำในตู้)
+  const data = this.getStockProfitDataForDate(this.selectedStockProfitDate, 'fridge');
 
   // Update Highlights
   const totalEl = document.getElementById('stockProfitDayTotalVal');
@@ -10470,8 +10719,8 @@ renderStockProfitCard() {
       listEl.innerHTML = `
           <div class="text-center text-muted py-3 px-2" style="font-size:0.8rem; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:var(--radius-sm); line-height:1.5;">
             <i data-lucide="package-search" style="width:20px; height:20px; color:#94a3b8; display:block; margin:0 auto 4px;"></i>
-            ไม่มีรายการเบิกขายน้ำในตู้/ของแพ็คขายในวันที่เลือก<br>
-            <span style="font-size:0.75rem; color:#64748b;">(คิดกำไรเฉพาะ <b>น้ำขายในตู้</b> และ <b>ของแพ็คขาย/สำเร็จรูป</b> ไม่รวมบรรจุภัณฑ์และวัตถุดิบ)</span>
+            ไม่มีรายการเบิกขายน้ำในตู้ในวันที่เลือก<br>
+            <span style="font-size:0.75rem; color:#64748b;">(คิดกำไรเฉพาะ <b>น้ำขายในตู้</b> แยกจากของแพ็คขาย บรรจุภัณฑ์ และวัตถุดิบ)</span>
           </div>
         `;
     } else if (filteredItems.length === 0) {
@@ -10516,6 +10765,103 @@ renderStockProfitCard() {
       }).join('');
     }
     this.refreshLucide();
+  }
+  this.renderPackSellProfitCard();
+}
+
+// Render Separate Daily Pack-Sell Profit Card ในหน้าสต๊อก
+renderPackSellProfitCard() {
+  const cardEl = document.getElementById('packSellProfitDailyCard');
+  if (!cardEl) return;
+
+  if (!this.selectedStockProfitDate) {
+    this.selectedStockProfitDate = this.formatDate(new Date());
+  }
+
+  const todayStr = this.formatDate(new Date());
+  const isToday = (this.selectedStockProfitDate === todayStr);
+  const labelEl = document.getElementById('packSellProfitDateDisplayLabel');
+  if (labelEl) {
+    labelEl.textContent = `ประจำวันที่ ${this.formatThaiDate(this.selectedStockProfitDate)} ${isToday ? '(วันนี้)' : ''}`;
+  }
+
+  const data = this.getStockProfitDataForDate(this.selectedStockProfitDate, 'pack_sell');
+  const totalEl = document.getElementById('packSellProfitDayTotalVal');
+  const marginEl = document.getElementById('packSellProfitDayMarginVal');
+  const revEl = document.getElementById('packSellProfitDayRevenueVal');
+  const costEl = document.getElementById('packSellProfitDayCostVal');
+  const countEl = document.getElementById('packSellProfitDayItemsCountVal');
+  const detailBadge = document.getElementById('packSellProfitDayItemsDetailBadge');
+  const listEl = document.getElementById('packSellProfitDayItemsList');
+
+  if (totalEl) {
+    if (data.totalProfit > 0) {
+      totalEl.textContent = `+${this.formatCurrency(data.totalProfit)}`;
+      totalEl.style.color = '#15803d';
+    } else if (data.totalProfit < 0) {
+      totalEl.textContent = `-${this.formatCurrency(Math.abs(data.totalProfit))}`;
+      totalEl.style.color = '#dc2626';
+    } else {
+      totalEl.textContent = `฿0.00`;
+      totalEl.style.color = '#b45309';
+    }
+  }
+
+  if (marginEl) {
+    marginEl.textContent = `${data.marginPct}%`;
+    marginEl.className = data.totalProfit >= 0 ? 'text-success' : 'text-danger';
+  }
+  if (revEl) revEl.textContent = this.formatCurrency(data.totalRevenue);
+  if (costEl) costEl.textContent = this.formatCurrency(data.totalCost);
+  if (countEl) countEl.textContent = `${data.items.length} รายการ`;
+  if (detailBadge) detailBadge.textContent = `รวม ${data.totalQty} ชิ้น`;
+
+  if (listEl) {
+    if (data.items.length === 0) {
+      listEl.innerHTML = `
+        <div class="text-center text-muted py-3 px-2" style="font-size:0.8rem; background:#fffbeb; border:1px dashed #fde68a; border-radius:var(--radius-sm);">
+          ไม่มีรายการเบิกขายของแพ็คขายในวันที่เลือก
+        </div>
+      `;
+    } else {
+      listEl.innerHTML = data.items.map(item => {
+        const profitColor = item.profit >= 0 ? '#15803d' : '#dc2626';
+        const profitSign = item.profit >= 0 ? '+' : '';
+        return `
+          <div class="stock-day-sale-item">
+            <div class="stock-day-item-main">
+              <div class="stock-day-item-title-wrap">
+                <span class="stock-day-item-time">⏰ ${item.time}</span>
+                <b class="stock-day-item-name" title="${this.escapeHtml(item.itemName)}">${this.escapeHtml(item.itemName)}</b>
+              </div>
+              <span class="pill-tag purple-tag stock-day-item-qty">${item.qty} ${this.escapeHtml(item.unit)}</span>
+            </div>
+            <div class="stock-day-item-right">
+              <div style="line-height:1.2;">
+                <span class="stock-day-item-profit" style="color:${profitColor};">${profitSign}${this.formatCurrency(item.profit)}</span>
+                <span class="stock-day-item-subinfo">(ขาย ${this.formatCurrency(item.revenue)})</span>
+              </div>
+              <button type="button" class="btn-stock-revert" onclick="app.revertStockUse('${item.id}')" title="คืนค่า/ยกเลิกการเบิกรายการนี้">
+                ↩️ คืนค่า
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+    this.refreshLucide();
+  }
+}
+
+togglePackSellProfitDetails() {
+  const body = document.getElementById('packSellProfitCardBody');
+  const btn = document.getElementById('btnTogglePackSellProfitDetails');
+  if (!body) return;
+  const isHidden = body.style.display === 'none';
+  body.style.display = isHidden ? 'block' : 'none';
+  if (btn) {
+    const span = btn.querySelector('span');
+    if (span) span.textContent = isHidden ? 'ซ่อนรายละเอียด ▴' : 'ดูรายละเอียด ▾';
   }
 }
 
@@ -10573,8 +10919,9 @@ openStockProfitHistoryModal() {
 
   logs.forEach(log => {
     if (log.actionType === 'USE') {
-      // กรองออก: บรรจุภัณฑ์ (PACKAGING), วัตถุดิบ (INGREDIENT), อื่นๆ (OTHER) และวัตถุดิบที่ถูกใช้ในแพ็คขาย
+      // กรองออก: บรรจุภัณฑ์ (PACKAGING), วัตถุดิบ (INGREDIENT), อื่นๆ (OTHER), แพ็คขาย (PACK_SELL) และวัตถุดิบที่ถูกใช้ในแพ็คขาย
       if (log.category === 'PACKAGING' || log.category === 'INGREDIENT' || log.category === 'OTHER') return;
+      if (this.isPackSellLogEntry(log)) return;
       if (this.isItemUsedAsPackSellRawMaterial({ id: log.itemId, name: log.itemName })) return;
       if (log.itemId) {
         const matchItem = (this.data.stockItems || []).find(x => x.id === log.itemId);
