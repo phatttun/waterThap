@@ -1272,6 +1272,19 @@ body {
   color: #0f172a;
 }
 
+.stk-history-cat-bar {
+  padding: 0.65rem 1.25rem;
+  background: #f8fafc;
+  border-top: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--border-color);
+}
+
+@media (max-width: 768px) {
+  .stk-history-cat-bar {
+    padding: 0.55rem 0.85rem;
+  }
+}
+
 .stk-toolbar-right {
   display: flex;
   gap: 0.45rem;
@@ -8595,6 +8608,68 @@ body {
   .stock-redesigned-table td:nth-child(7) button {
     padding: 0.4rem 0.85rem !important;
     font-size: 0.82rem !important;
+  }
+
+  /* Stock History Table Mobile Card Overrides */
+  .stock-history-table td:nth-child(1) {
+    position: static !important;
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    padding: 0.25rem 0 !important;
+    margin-bottom: 0.25rem !important;
+  }
+
+  .stock-history-table td:nth-child(1)::before {
+    content: "วัน-เวลา:";
+    font-weight: 600;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+  }
+
+  .stock-history-table td:nth-child(2) {
+    padding-right: 0 !important;
+  }
+
+  .stock-history-table td:nth-child(3)::before {
+    content: "ประเภทรายการ:";
+    font-weight: 600;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+  }
+
+  .stock-history-table td:nth-child(4) {
+    background: transparent !important;
+    border-radius: 0 !important;
+    padding: 0.35rem 0 !important;
+    margin: 0 !important;
+    flex-wrap: nowrap !important;
+  }
+
+  .stock-history-table td:nth-child(4)::before {
+    content: "หมวดหมู่:";
+    font-weight: 600;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+  }
+
+  .stock-history-table td:nth-child(5)::before {
+    content: "จำนวนที่เปลี่ยน:";
+    font-weight: 600;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+  }
+
+  .stock-history-table td:nth-child(6)::before {
+    content: "ยอดคงเหลือหลังปรับ:";
+    font-weight: 700;
+    color: var(--text-main);
+    font-size: 0.82rem;
+  }
+
+  .stock-history-table td:nth-child(7) {
+    justify-content: flex-start !important;
+    display: block !important;
   }
 
   /* -------------------------------------------------------------

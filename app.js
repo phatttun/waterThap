@@ -1783,6 +1783,26 @@ class WaterFlowApp {
       });
     });
 
+    // Stock History Category Filter Tabs
+    const stockHistoryCategoryTabs = document.getElementById('stockHistoryCategoryTabs');
+    if (stockHistoryCategoryTabs) {
+      stockHistoryCategoryTabs.addEventListener('click', (e) => {
+        const label = e.target.closest('.stk-filter-tab');
+        if (!label) return;
+        const radio = label.querySelector('input[name="stockHistoryCategoryFilter"]');
+        if (radio && !radio.checked) {
+          radio.checked = true;
+          this.renderStockHistory();
+        }
+      });
+    }
+
+    document.querySelectorAll('input[name="stockHistoryCategoryFilter"]').forEach(radio => {
+      radio.addEventListener('change', () => {
+        this.renderStockHistory();
+      });
+    });
+
     const stockSearch = document.getElementById('stockSearchInput');
     if (stockSearch) {
       let stockSearchTimer = null;
@@ -9767,6 +9787,22 @@ class WaterFlowApp {
     const timeStr = (extra && extra.time) ? extra.time : `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const dateStr = (extra && extra.date) ? String(extra.date).substring(0, 10) : this.formatDate(now);
 
+    let resolvedCategory = (extra && extra.category) ? extra.category : null;
+    if (!resolvedCategory && Array.isArray(this.data.stockItems)) {
+      const matchedItem = (extra && extra.itemId)
+        ? this.data.stockItems.find(i => String(i.id) === String(extra.itemId))
+        : this.data.stockItems.find(i => String(i.name || '').trim().toLowerCase() === String(itemName || '').trim().toLowerCase());
+      if (matchedItem && matchedItem.category) {
+        resolvedCategory = matchedItem.category;
+      }
+    }
+    if (!resolvedCategory && extra && extra.expenseId && Array.isArray(this.data.expenses)) {
+      const matchedExp = this.data.expenses.find(e => String(e.id) === String(extra.expenseId));
+      if (matchedExp && matchedExp.category) {
+        resolvedCategory = matchedExp.category;
+      }
+    }
+
     const logEntry = {
       id: 'log_' + Date.now() + Math.random().toString(36).substring(2, 5),
       date: dateStr,
@@ -9774,6 +9810,7 @@ class WaterFlowApp {
       timestamp: Date.now(),
       itemId: extra.itemId || null,
       itemName: itemName,
+      category: resolvedCategory,
       actionType: actionType, // 'USE' (เบิก/ตัดสต๊อก), 'RESTOCK' (เติมสต๊อก), 'DIRECT_SET' (แก้ไขโดยตรง)
       changeQty: changeQty,
       resultingQty: currentQty,
@@ -10067,34 +10104,6 @@ class WaterFlowApp {
       const expenseAmount = parseFloat(priceInput?.value) || 0;
       const totalQty = currentQty + addQty;
 
-      // ต้นทุนต่อหน่วยของการซื้อรอบนี้ = ยอดเงินรวม / จำนวนที่ซื้อ (ใช้ความละเอียดสูงก่อนปัดเศษแสดงผล)
-      const unitCostThisRound = addQty > 0 ? (expenseAmount / addQty) : 0;
-
-      // สูตรต้นทุนเฉลี่ยถ่วงน้ำหนัก (Weighted Average Cost)
-      // ((จำนวนเดิม * ทุนเดิม) + ยอดเงินรวมรอบนี้) / จำนวนรวมทั้งหมด
-      const rawWeightedAvg = totalQty > 0
-        ? (((currentQty * currentUnitCost) + expenseAmount) / totalQty)
-        : currentUnitCost;
-      const weightedAvgCost = parseFloat(rawWeightedAvg.toFixed(4));
-
-      const expEl = document.getElementById('quickRestockTotalExpensePreview');
-      const qtyEl = document.getElementById('quickRestockTotalQtyPreview');
-      const avgEl = document.getElementById('quickRestockAvgCostPreview');
-      const diffEl = document.getElementById('quickRestockDiffLabel');
-
-      if (expEl) expEl.textContent = this.formatCurrency(expenseAmount);
-      if (qtyEl) {
-        if (isBulk) {
-          const equiv = (totalQty / crateBottles).toFixed(2).replace(/\.?0+$/, '');
-          qtyEl.textContent = `${totalQty} ${unit} (~${equiv} ${rawUnit})`;
-        } else {
-          qtyEl.textContent = `${totalQty} ${unit}`;
-        }
-      }
-
-      const displayNewAvg = this.formatUnitCost(rawWeightedAvg);
-      const displayOldAvg = this.formatUnitCost(currentUnitCost);
-      const dispDiff = parseFloat((parseFloat(displayNewAvg) - parseFloat(displayOldAvg)).toFixed(4));
       const rawDiff = rawWeightedAvg - currentUnitCost;
 
       if (avgEl) {
@@ -11364,10 +11373,45 @@ class WaterFlowApp {
     }
   }
 
+  resolveStockLogCategory(log) {
+    if (!log) return '';
+    if (log.category) return log.category;
+    const items = this.data.stockItems || [];
+    if (log.itemId) {
+      const byId = items.find(i => String(i.id) === String(log.itemId));
+      if (byId && byId.category) return byId.category;
+    }
+    if (log.itemName) {
+      const nameLower = String(log.itemName).trim().toLowerCase();
+      const byName = items.find(i => String(i.name || '').trim().toLowerCase() === nameLower);
+      if (byName && byName.category) return byName.category;
+    }
+    if (log.expenseId && Array.isArray(this.data.expenses)) {
+      const exp = this.data.expenses.find(e => String(e.id) === String(log.expenseId));
+      if (exp && exp.category) return exp.category;
+    }
+    const noteStr = String(log.note || '');
+    if (noteStr.includes('แพ็คขาย')) return 'PACK_SELL';
+    return '';
+  }
+
+  getStockCategoryMeta(category) {
+    const map = {
+      INGREDIENT: { label: 'วัตถุดิบชงน้ำ', badgeClass: 'blue-tag', emoji: '🍵' },
+      PACKAGING: { label: 'บรรจุภัณฑ์', badgeClass: 'orange-tag', emoji: '🥤' },
+      FRIDGE_DRINK: { label: 'น้ำขายในตู้', badgeClass: 'cyan-tag', emoji: '🧊' },
+      STOCK: { label: 'สำเร็จรูป/ลัง', badgeClass: 'purple-tag', emoji: '📦' },
+      OTHER: { label: 'อื่นๆ', badgeClass: 'gray-tag', emoji: '🛠️' },
+      PACK_SELL: { label: 'แพ็คขาย', badgeClass: 'green-tag', emoji: '🛍️' }
+    };
+    return map[category] || { label: 'ไม่ระบุหมวด', badgeClass: 'gray-tag', emoji: '📋' };
+  }
+
   renderStockHistory() {
     const tbody = document.getElementById('stockHistoryTableBody');
     const badge = document.getElementById('stockLogsCountBadge');
     const typeFilter = document.getElementById('stockLogTypeFilter')?.value || 'ALL';
+    const categoryFilter = document.querySelector('input[name="stockHistoryCategoryFilter"]:checked')?.value || 'ALL';
     const dateFilterInput = document.getElementById('stockLogDateFilter');
     const dateClearBtn = document.getElementById('stockLogDateClearBtn');
     const dateFilter = (dateFilterInput?.value || '').trim();
@@ -11412,16 +11456,41 @@ class WaterFlowApp {
         const unit = String(l.unit || '').toLowerCase();
         const dateStr = String(l.date || '').toLowerCase();
         const thaiDate = String(this.formatThaiDate(l.date) || '').toLowerCase();
+        const catMeta = this.getStockCategoryMeta(this.resolveStockLogCategory(l));
+        const catLabel = String(catMeta.label || '').toLowerCase();
         return itemName.includes(searchQuery) ||
           note.includes(searchQuery) ||
           unit.includes(searchQuery) ||
           dateStr.includes(searchQuery) ||
-          thaiDate.includes(searchQuery);
+          thaiDate.includes(searchQuery) ||
+          catLabel.includes(searchQuery);
       });
     }
 
+    // Update category filter tab counts based on logs matching date/type/search
+    const catCounts = { ALL: logs.length, INGREDIENT: 0, PACKAGING: 0, FRIDGE_DRINK: 0, STOCK: 0, OTHER: 0, PACK_SELL: 0 };
+    logs.forEach(l => {
+      const cat = this.resolveStockLogCategory(l);
+      if (catCounts[cat] !== undefined) catCounts[cat]++;
+    });
+    const setTabText = (id, text) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+    setTabText('histCatAllText', `ทั้งหมด (${catCounts.ALL})`);
+    setTabText('histCatIngredientText', `🍵 วัตถุดิบชงน้ำ (${catCounts.INGREDIENT})`);
+    setTabText('histCatPackagingText', `🥤 บรรจุภัณฑ์ (${catCounts.PACKAGING})`);
+    setTabText('histCatFridgeText', `🧊 น้ำในตู้ (${catCounts.FRIDGE_DRINK})`);
+    setTabText('histCatStockText', `📦 สำเร็จรูป (${catCounts.STOCK})`);
+    setTabText('histCatOtherText', `🛠️ อื่นๆ (${catCounts.OTHER})`);
+    setTabText('histCatPackSellText', `🛍️ แพ็คขาย (${catCounts.PACK_SELL})`);
+
+    if (categoryFilter !== 'ALL') {
+      logs = logs.filter(l => this.resolveStockLogCategory(l) === categoryFilter);
+    }
+
     if (badge) {
-      badge.textContent = (searchQuery || typeFilter !== 'ALL' || dateFilter)
+      badge.textContent = (searchQuery || typeFilter !== 'ALL' || dateFilter || categoryFilter !== 'ALL')
         ? `${logs.length} / ${allLogs.length} รายการ`
         : `${allLogs.length} รายการ`;
     }
@@ -11429,7 +11498,7 @@ class WaterFlowApp {
     if (logs.length === 0) {
       tbody.innerHTML = `
         <tr>
-          <td colspan="6" class="text-center text-muted py-4">
+          <td colspan="7" class="text-center text-muted py-4">
             ยังไม่มีประวัติการเบิก-ตัดสต๊อกในหมวดนี้ (เมื่อมีการกด + / - หรือพิมพ์ปรับยอด ระบบจะบันทึกอัตโนมัติ)
           </td>
         </tr>
@@ -11457,12 +11526,16 @@ class WaterFlowApp {
           ? `<span class="pill-tag" style="font-weight:700; font-size:0.75rem; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;"><i data-lucide="receipt" style="width:12px;height:12px;"></i> บันทึกต้นทุน &amp; วัตถุดิบ</span>`
           : `<span class="pill-tag green-tag" style="font-weight:700; font-size:0.75rem;"><i data-lucide="arrow-up-circle" style="width:12px;height:12px;"></i> เติมสต๊อก</span>`);
 
+      const catKey = this.resolveStockLogCategory(log);
+      const catMeta = this.getStockCategoryMeta(catKey);
+      const categoryBadge = `<span class="pill-tag ${catMeta.badgeClass}" style="font-size:0.75rem; font-weight:600;">${catMeta.emoji} ${catMeta.label}</span>`;
+
       const changeSign = log.changeQty > 0 ? `+${log.changeQty}` : `${log.changeQty}`;
       const changeClass = isUse ? 'text-danger' : 'text-green';
 
       const isReversalLog = Boolean(log.isReversal) || String(log.note || '').includes('คืนค่าจากการ');
       const canRevertUse = isUse && (Number(log.changeQty) < 0) && Boolean(log.id) && !isReversalLog;
-      const canRevertRestock = !isUse && log.actionType === 'RESTOCK' && (Number(log.changeQty) > 0) && Boolean(log.id) && !isReversalLog;
+      const canRevertRestock = !isUse && (Number(log.changeQty) > 0) && Boolean(log.id) && !isReversalLog;
       const revertBtn = canRevertUse ? `
         <button type="button" class="btn btn-xs ml-2" onclick="app.revertStockUse('${log.id}')" title="คืนค่า/ยกเลิกรายการเบิกนี้" style="background:#fff1f2; color:#e11d48; border:1px solid #fecdd3; padding:0.15rem 0.45rem; border-radius:var(--radius-sm); font-size:0.72rem; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:0.2rem; flex-shrink:0;">
           ↩️ คืนค่า
@@ -11483,6 +11556,7 @@ class WaterFlowApp {
             <div class="font-bold text-main" style="font-size:0.95rem;">${this.escapeHtml(log.itemName)}</div>
           </td>
           <td style="text-align:center;">${typeBadge}</td>
+          <td style="text-align:center;">${categoryBadge}</td>
           <td style="text-align:right;">
             <span class="font-bold ${changeClass}" style="font-size:1.05rem;">${changeSign}</span>
             <span class="text-xs text-muted ml-1">${this.escapeHtml(log.unit || '')}</span>

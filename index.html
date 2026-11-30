@@ -1666,14 +1666,48 @@
               </select>
             </div>
           </div>
+          <!-- Category Filter Tabs (same style as Stock page) -->
+          <div class="stk-history-cat-bar">
+            <div class="stk-filter-scroll" id="stockHistoryCategoryTabs">
+              <label class="stk-filter-tab">
+                <input type="radio" name="stockHistoryCategoryFilter" value="ALL" checked>
+                <span id="histCatAllText">ทั้งหมด (0)</span>
+              </label>
+              <label class="stk-filter-tab">
+                <input type="radio" name="stockHistoryCategoryFilter" value="INGREDIENT">
+                <span id="histCatIngredientText">🍵 วัตถุดิบชงน้ำ</span>
+              </label>
+              <label class="stk-filter-tab">
+                <input type="radio" name="stockHistoryCategoryFilter" value="PACKAGING">
+                <span id="histCatPackagingText">🥤 บรรจุภัณฑ์</span>
+              </label>
+              <label class="stk-filter-tab">
+                <input type="radio" name="stockHistoryCategoryFilter" value="FRIDGE_DRINK">
+                <span id="histCatFridgeText">🧊 น้ำในตู้</span>
+              </label>
+              <label class="stk-filter-tab">
+                <input type="radio" name="stockHistoryCategoryFilter" value="STOCK">
+                <span id="histCatStockText">📦 สำเร็จรูป</span>
+              </label>
+              <label class="stk-filter-tab">
+                <input type="radio" name="stockHistoryCategoryFilter" value="OTHER">
+                <span id="histCatOtherText">🛠️ อื่นๆ</span>
+              </label>
+              <label class="stk-filter-tab">
+                <input type="radio" name="stockHistoryCategoryFilter" value="PACK_SELL">
+                <span id="histCatPackSellText">🛍️ แพ็คขาย</span>
+              </label>
+            </div>
+          </div>
           <div class="card-body p-0">
             <div class="table-responsive">
-              <table class="fastwork-table stock-redesigned-table">
+              <table class="fastwork-table stock-redesigned-table stock-history-table">
                 <thead>
                   <tr>
                     <th style="width: 170px;">วัน-เวลา</th>
                     <th>สินค้า / วัตถุดิบ</th>
-                    <th style="width: 130px; text-align: center;">ประเภทรายการ</th>
+                    <th style="width: 150px; text-align: center;">ประเภทรายการ</th>
+                    <th style="width: 145px; text-align: center;">หมวดหมู่</th>
                     <th style="width: 140px; text-align: right;">จำนวนที่เปลี่ยน</th>
                     <th style="width: 160px; text-align: right;">ยอดคงเหลือหลังปรับ</th>
                     <th>หมายเหตุ / บันทึก</th>
@@ -1681,7 +1715,7 @@
                 </thead>
                 <tbody id="stockHistoryTableBody">
                   <tr>
-                    <td colspan="6" class="text-center text-muted py-4">ยังไม่มีประวัติการเบิก-ตัดสต๊อก</td>
+                    <td colspan="7" class="text-center text-muted py-4">ยังไม่มีประวัติการเบิก-ตัดสต๊อก</td>
                   </tr>
                 </tbody>
               </table>
