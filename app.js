@@ -73,6 +73,8 @@ class WaterFlowApp {
     this._cloudSyncReady = false;
     this._lastCloudStats = null;
     this._lastCloudBackupPushAt = 0;
+    this._overwriteBypass = false;
+    this._pendingOverwriteSave = null;
 
     this.initElements();
     this.bindEvents();
@@ -301,8 +303,100 @@ class WaterFlowApp {
     return false;
   }
 
+  // =========================================================================
+  // OVERWRITE PROTECTION SYSTEM
+  // =========================================================================
+  _buildOverwriteReport(prevStats, nextStats) {
+    const lines = [];
+    const fields = [
+      { key: 'dailySales', label: 'บันทึกยอดขาย' },
+      { key: 'expenses', label: 'ค่าใช้จ่าย' },
+      { key: 'recipes', label: 'สูตรเครื่องดื่ม' },
+      { key: 'stockItems', label: 'สินค้าในสต๊อก' },
+      { key: 'drinkSalesLogs', label: 'ประวัติขายน้ำ' },
+      { key: 'packSellLogs', label: 'ประวัติแพ็คขาย' },
+      { key: 'stockLogs', label: 'ประวัติสต๊อก' },
+    ];
+    for (const f of fields) {
+      const prev = prevStats[f.key] || 0;
+      const next = nextStats[f.key] || 0;
+      if (next < prev) {
+        lines.push(`⚠️ ${f.label}: ${prev} → ${next} (ลดลง ${prev - next} รายการ)`);
+      } else if (next > prev) {
+        lines.push(`✅ ${f.label}: ${prev} → ${next} (+${next - prev})`);
+      }
+    }
+    return lines;
+  }
+
+  _isDataOverwrite(prevData, nextData) {
+    // Returns true if nextData would cause any existing collection to LOSE items
+    const prevStats = this.getDataStats(prevData);
+    const nextStats = this.getDataStats(nextData);
+    // No existing data = nothing to overwrite
+    if (prevStats.total === 0) return false;
+    // Check if any non-empty collection shrinks
+    if (prevStats.recipes > 0 && nextStats.recipes < prevStats.recipes) return true;
+    if (prevStats.expenses > 0 && nextStats.expenses < prevStats.expenses) return true;
+    if (prevStats.stockItems > 0 && nextStats.stockItems < prevStats.stockItems) return true;
+    if (prevStats.dailySales > 0 && nextStats.dailySales < prevStats.dailySales) return true;
+    if (prevStats.drinkSalesLogs > 0 && nextStats.drinkSalesLogs < prevStats.drinkSalesLogs) return true;
+    if (prevStats.packSellLogs > 0 && nextStats.packSellLogs < prevStats.packSellLogs) return true;
+    if (prevStats.stockLogs > 0 && nextStats.stockLogs < prevStats.stockLogs) return true;
+    return false;
+  }
+
+  async _showOverwriteConfirm(prevData, nextData, source = 'บันทึก') {
+    const prevStats = this.getDataStats(prevData);
+    const nextStats = this.getDataStats(nextData);
+    const report = this._buildOverwriteReport(prevStats, nextStats);
+    const detailText = report.join('\n');
+
+    const confirmed = await this.showConfirm({
+      title: `⚠️ แจ้งเตือน: ข้อมูลจะถูกเขียนทับ`,
+      message: `การ${source}ครั้งนี้จะทำให้บางข้อมูลลดลงหรือหายไป คุณแน่ใจหรือไม่?`,
+      detail: detailText,
+      confirmText: `ยืนยัน${source}`,
+      cancelText: 'ยกเลิก (ไม่บันทึก)',
+      variant: 'warning'
+    });
+    return confirmed;
+  }
+
   saveData(customData = null, syncToCloud = true) {
     const d = customData || this.data;
+
+    // --- OVERWRITE PROTECTION ---
+    // Check if this save would cause data loss compared to the LAST KNOWN GOOD save
+    if (!this._overwriteBypass) {
+      try {
+        const existingRaw = localStorage.getItem(STORAGE_KEY);
+        if (existingRaw) {
+          const existingData = JSON.parse(existingRaw);
+          if (this._isDataOverwrite(existingData, d)) {
+            // Queue an async confirmation popup — do NOT save yet
+            this._pendingOverwriteSave = { data: d, syncToCloud };
+            this._showOverwriteConfirm(existingData, d, 'บันทึก').then(confirmed => {
+              this._pendingOverwriteSave = null;
+              if (confirmed) {
+                this._overwriteBypass = true;
+                this.saveData(d, syncToCloud);
+                this._overwriteBypass = false;
+                this.showToast('บันทึกข้อมูลที่เปลี่ยนแปลงแล้ว', 'info');
+              } else {
+                // Revert this.data to the existing localStorage version
+                this.data = existingData;
+                this.renderAllViews();
+                this.showToast('ยกเลิกการบันทึก — ข้อมูลเดิมยังอยู่ครบ', 'warning');
+              }
+            });
+            return; // Do NOT save yet — wait for user confirmation
+          }
+        }
+      } catch (e) { /* if localStorage read fails, proceed normally */ }
+    }
+    // --- END OVERWRITE PROTECTION ---
+
     const json = JSON.stringify(d);
     localStorage.setItem(STORAGE_KEY, json);
 
@@ -375,11 +469,30 @@ class WaterFlowApp {
               const localJson = JSON.stringify(this.data);
               const remoteJson = JSON.stringify(remoteData);
               if (localJson !== remoteJson) {
-                try { localStorage.setItem(`${STORAGE_KEY}_pre_sync`, localJson); } catch (e) { }
-                this.data = remoteData;
-                this.saveData(remoteData, false); // save to localStorage without re-pushing
-                this.renderAllViews();
-                this.showToast('ข้อมูลอัปเดตตรงกับเครื่องอื่นแล้ว ☁️', 'success');
+                // OVERWRITE PROTECTION: if remote data would cause data loss, ask first
+                if (this._isDataOverwrite(this.data, remoteData)) {
+                  this._showOverwriteConfirm(this.data, remoteData, 'ซิงค์จากเครื่องอื่น').then(confirmed => {
+                    if (confirmed) {
+                      try { localStorage.setItem(`${STORAGE_KEY}_pre_sync`, localJson); } catch (e) { }
+                      this.data = remoteData;
+                      this._overwriteBypass = true;
+                      this.saveData(remoteData, false);
+                      this._overwriteBypass = false;
+                      this.renderAllViews();
+                      this.showToast('ข้อมูลอัปเดตตรงกับเครื่องอื่นแล้ว ☁️', 'success');
+                    } else {
+                      this.showToast('ปฏิเสธข้อมูลจากเครื่องอื่น — ข้อมูลในเครื่องนี้ยังเหมือนเดิม', 'warning');
+                    }
+                  });
+                } else {
+                  try { localStorage.setItem(`${STORAGE_KEY}_pre_sync`, localJson); } catch (e) { }
+                  this.data = remoteData;
+                  this._overwriteBypass = true;
+                  this.saveData(remoteData, false);
+                  this._overwriteBypass = false;
+                  this.renderAllViews();
+                  this.showToast('ข้อมูลอัปเดตตรงกับเครื่องอื่นแล้ว ☁️', 'success');
+                }
               }
               this.updateCloudSyncUI('online', 'ซิงค์ตรงกันแล้ว');
             }
@@ -432,10 +545,23 @@ class WaterFlowApp {
           try { localStorage.setItem(`${STORAGE_KEY}_pre_sync`, JSON.stringify(this.data)); } catch (e) { }
         }
 
+        // OVERWRITE PROTECTION: if cloud data would cause data loss, ask first
+        if (this._isDataOverwrite(this.data, remote)) {
+          const confirmed = await this._showOverwriteConfirm(this.data, remote, 'ซิงค์จากคลาวด์');
+          if (!confirmed) {
+            console.warn('User rejected cloud data pull — keeping local data');
+            await this.pushDataToCloud(this.data, { force: true });
+            this.updateCloudSyncUI('online', 'เชื่อมต่อคลาวด์แล้ว (ใช้ข้อมูลในเครื่อง)');
+            return;
+          }
+        }
+
         // If remote data exists, sync it and run migrations
         this.data = remote;
         const migrated = this.migrateData(this.data);
+        this._overwriteBypass = true;
         this.saveData(this.data, false);
+        this._overwriteBypass = false;
         if (migrated) {
           await this.pushDataToCloud(this.data);
         }
@@ -569,7 +695,9 @@ class WaterFlowApp {
 
     this.data = best.data;
     this.migrateData(this.data);
+    this._overwriteBypass = true;
     this.saveData(this.data, true);
+    this._overwriteBypass = false;
     await this.pushDataToCloud(this.data, { force: true });
     this.renderAllViews();
     this.showToast('กู้คืนข้อมูลสำรองอัตโนมัติเรียบร้อยแล้ว!', 'success');
@@ -1783,10 +1911,26 @@ class WaterFlowApp {
               if (!imported.dailySales && imported.sales) {
                 imported.dailySales = this.migrateOldSales(imported.sales);
               }
-              this.data = imported;
-              this.saveData();
-              this.initViews();
-              this.showToast('นำเข้าข้อมูลสำเร็จทั้งหมด!', 'success');
+              // OVERWRITE PROTECTION: check if import would cause data loss
+              const doImport = () => {
+                this.data = imported;
+                this._overwriteBypass = true;
+                this.saveData();
+                this._overwriteBypass = false;
+                this.initViews();
+                this.showToast('นำเข้าข้อมูลสำเร็จทั้งหมด!', 'success');
+              };
+              if (this._isDataOverwrite(this.data, imported)) {
+                this._showOverwriteConfirm(this.data, imported, 'นำเข้าไฟล์').then(confirmed => {
+                  if (confirmed) {
+                    doImport();
+                  } else {
+                    this.showToast('ยกเลิกการนำเข้า — ข้อมูลเดิมยังอยู่ครบ', 'warning');
+                  }
+                });
+              } else {
+                doImport();
+              }
             } else {
               this.showToast('ไฟล์ข้อมูลไม่ถูกต้องตามโครงสร้างระบบ', 'error');
             }
@@ -1895,6 +2039,7 @@ class WaterFlowApp {
 
   async resetAllData() {
     this._explicitResetAuthorized = true;
+    this._overwriteBypass = true;
     try {
       this.data = JSON.parse(JSON.stringify(DEFAULT_DATA));
       this.saveData(this.data, true);
@@ -1904,6 +2049,7 @@ class WaterFlowApp {
       this.showToast('ลบข้อมูลทั้งหมดเรียบร้อยแล้ว คืนค่าระบบกลับเป็นค่าเริ่มต้น', 'success');
     } finally {
       this._explicitResetAuthorized = false;
+      this._overwriteBypass = false;
     }
   }
 
@@ -15170,7 +15316,7 @@ class WaterFlowApp {
     if (titleEl) titleEl.textContent = title;
     if (msgEl) msgEl.textContent = message;
     if (detailEl) {
-      detailEl.textContent = detail;
+      detailEl.innerHTML = detail ? this.escapeHtml(detail).replace(/\n/g, '<br>') : '';
       detailEl.style.display = detail ? 'block' : 'none';
     }
 

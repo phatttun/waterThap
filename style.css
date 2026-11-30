@@ -12685,8 +12685,11 @@ body {
   background: var(--bg-subtle);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  line-height: 1.45;
+  line-height: 1.55;
   width: 100%;
+  text-align: left;
+  max-height: 200px;
+  overflow-y: auto;
 }
 
 .confirm-modal-footer {
