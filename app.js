@@ -10997,23 +10997,24 @@ class WaterFlowApp {
     this.renderPackSellProfitCard();
   }
 
-  // Render Separate Daily Pack-Sell Profit Card ในหน้าสต๊อก
+  // Render Separate Daily Pack-Sell Profit Card ในหน้าแพ็คขาย
   renderPackSellProfitCard() {
     const cardEl = document.getElementById('packSellProfitDailyCard');
     if (!cardEl) return;
 
-    if (!this.selectedStockProfitDate) {
-      this.selectedStockProfitDate = this.formatDate(new Date());
-    }
-
     const todayStr = this.formatDate(new Date());
-    const isToday = (this.selectedStockProfitDate === todayStr);
+    const saveDateInput = document.getElementById('packSellSaveDate');
+    const inputDate = (saveDateInput && /^\d{4}-\d{2}-\d{2}$/.test(saveDateInput.value)) ? saveDateInput.value : '';
+    const targetDate = inputDate || this.selectedPackSellProfitDate || this.selectedStockProfitDate || todayStr;
+    this.selectedPackSellProfitDate = targetDate;
+
+    const isToday = (targetDate === todayStr);
     const labelEl = document.getElementById('packSellProfitDateDisplayLabel');
     if (labelEl) {
-      labelEl.textContent = `ประจำวันที่ ${this.formatThaiDate(this.selectedStockProfitDate)} ${isToday ? '(วันนี้)' : ''}`;
+      labelEl.textContent = `ประจำวันที่ ${this.formatThaiDate(targetDate)} ${isToday ? '(วันนี้)' : ''}`;
     }
 
-    const data = this.getStockProfitDataForDate(this.selectedStockProfitDate, 'pack_sell');
+    const data = this.getStockProfitDataForDate(targetDate, 'pack_sell');
     const totalEl = document.getElementById('packSellProfitDayTotalVal');
     const marginEl = document.getElementById('packSellProfitDayMarginVal');
     const revEl = document.getElementById('packSellProfitDayRevenueVal');
@@ -13138,6 +13139,13 @@ class WaterFlowApp {
     if (saveDateInput && !saveDateInput.value) {
       saveDateInput.value = this.formatDate(new Date());
     }
+    if (saveDateInput && !saveDateInput._psBound) {
+      saveDateInput._psBound = true;
+      saveDateInput.addEventListener('change', () => {
+        this.renderPackSellProfitCard();
+      });
+    }
+    this.renderPackSellProfitCard();
     if (productNameInput && !productNameInput._psBound) {
       productNameInput._psBound = true;
       productNameInput.addEventListener('input', () => {
