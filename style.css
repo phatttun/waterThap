@@ -1006,6 +1006,31 @@ body {
   flex-wrap: wrap;
 }
 
+.stk-tool-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+
+.stk-range-sep {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #64748b;
+  padding: 0 0.1rem;
+}
+
+.stk-tool-btn.is-active {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+}
+
+.stk-tool-btn.is-active:hover {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
 .stk-tool-btn {
   height: 32px;
   padding: 0 0.5rem;

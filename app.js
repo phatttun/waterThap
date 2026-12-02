@@ -1478,11 +1478,17 @@ class WaterFlowApp {
     if (rangeStart) rangeStart.addEventListener('change', () => this.renderDashboard());
     if (rangeEnd) rangeEnd.addEventListener('change', () => this.renderDashboard());
 
+    const dateRangeStart = document.getElementById('dashRangeStartDate');
+    const dateRangeEnd = document.getElementById('dashRangeEndDate');
+    if (dateRangeStart) dateRangeStart.addEventListener('change', () => this.renderDashboard());
+    if (dateRangeEnd) dateRangeEnd.addEventListener('change', () => this.renderDashboard());
+
     document.querySelectorAll('input[name="dashPeriodMode"]').forEach(radio => {
       radio.addEventListener('change', (e) => {
         const mode = e.target.value;
         const singleBox = document.getElementById('dashSingleMonthBox');
         const customBox = document.getElementById('dashCustomRangeBox');
+        const customDateBox = document.getElementById('dashCustomDateRangeBox');
 
         // Update active class on pill buttons
         document.querySelectorAll('#dashPeriodPresets .figma-pill-label').forEach(label => {
@@ -1496,13 +1502,29 @@ class WaterFlowApp {
         if (mode === 'single') {
           if (singleBox) singleBox.style.display = 'inline-flex';
           if (customBox) customBox.style.display = 'none';
+          if (customDateBox) customDateBox.style.display = 'none';
         } else if (mode === 'custom') {
           if (singleBox) singleBox.style.display = 'none';
           if (customBox) customBox.style.display = 'flex';
+          if (customDateBox) customDateBox.style.display = 'none';
+        } else if (mode === 'customDate') {
+          if (singleBox) singleBox.style.display = 'none';
+          if (customBox) customBox.style.display = 'none';
+          if (customDateBox) customDateBox.style.display = 'flex';
+          const endEl = document.getElementById('dashRangeEndDate');
+          const startEl = document.getElementById('dashRangeStartDate');
+          const todayStr = this.formatDate(new Date());
+          if (endEl && !endEl.value) endEl.value = todayStr;
+          if (startEl && !startEl.value) {
+            const d = new Date();
+            d.setDate(d.getDate() - 6);
+            startEl.value = this.formatDate(d);
+          }
         } else {
           // 3months, 6months, all
           if (singleBox) singleBox.style.display = 'none';
           if (customBox) customBox.style.display = 'none';
+          if (customDateBox) customDateBox.style.display = 'none';
         }
         this.renderDashboard();
       });
@@ -2419,6 +2441,66 @@ class WaterFlowApp {
       };
     }
 
+    if (mode === 'customDate') {
+      const todayStr = this.formatDate(new Date());
+      const endEl = document.getElementById('dashRangeEndDate');
+      const startEl = document.getElementById('dashRangeStartDate');
+      let startDate = (startEl && /^\d{4}-\d{2}-\d{2}$/.test(startEl.value)) ? startEl.value : '';
+      let endDate = (endEl && /^\d{4}-\d{2}-\d{2}$/.test(endEl.value)) ? endEl.value : '';
+      if (!endDate) {
+        endDate = todayStr;
+        if (endEl) endEl.value = endDate;
+      }
+      if (!startDate) {
+        const d = new Date();
+        d.setDate(d.getDate() - 6);
+        startDate = this.formatDate(d);
+        if (startEl) startEl.value = startDate;
+      }
+      if (startDate > endDate) {
+        const tmp = startDate;
+        startDate = endDate;
+        endDate = tmp;
+      }
+
+      const [sy, sm, sd] = startDate.split('-').map(Number);
+      const [ey, em, ed] = endDate.split('-').map(Number);
+      const sObj = new Date(sy, sm - 1, sd);
+      const eObj = new Date(ey, em - 1, ed);
+      const dayCount = Math.max(1, Math.round((eObj - sObj) / 86400000) + 1);
+
+      const monthsList = [];
+      let cur = new Date(sy, sm - 1, 1);
+      const endMonth = new Date(ey, em - 1, 1);
+      while (cur <= endMonth) {
+        monthsList.push(this.formatDate(cur).substring(0, 7));
+        cur.setMonth(cur.getMonth() + 1);
+      }
+
+      const labelText = startDate === endDate
+        ? `ประจำวันที่ ${this.formatThaiDate(startDate)}`
+        : `ช่วงวันที่ ${this.formatThaiDate(startDate)} ถึง ${this.formatThaiDate(endDate)} (${dayCount} วัน)`;
+
+      return {
+        mode: 'customDate',
+        startDate,
+        endDate,
+        dayCount,
+        label: labelText,
+        shortLabel: startDate === endDate ? '1 วันที่เลือก' : `${dayCount} วันที่เลือก`,
+        monthsCount: monthsList.length || 1,
+        matchSale: (d) => {
+          const ds = String(d.date || '').substring(0, 10);
+          return ds >= startDate && ds <= endDate;
+        },
+        matchExpense: (e) => {
+          const ds = String(e.date || '').substring(0, 10);
+          return ds >= startDate && ds <= endDate;
+        },
+        monthsList
+      };
+    }
+
     // mode === 'all'
     // Collect all unique months from sales and expenses
     const allMonthsSet = new Set();
@@ -2438,20 +2520,34 @@ class WaterFlowApp {
     };
   }
 
-  // -------------------------------------------------------------------------
-  // TAB 1: DASHBOARD
-  // -------------------------------------------------------------------------
-  renderDashboard() {
-    const period = this.getDashboardPeriodFilter();
+  calculatePeriodRent(period) {
     const monthlyRentRate = this.data.shopSettings ? this.data.shopSettings.monthlyRent : 10000;
-
-    // Calculate rent dynamically per month: 0 baht if vacation month
     let totalRentForPeriod = 0;
     let vacationMonthsInPeriod = 0;
+
+    if (period.mode === 'customDate' && period.startDate && period.endDate) {
+      const [sy, sm, sd] = period.startDate.split('-').map(Number);
+      const [ey, em, ed] = period.endDate.split('-').map(Number);
+      const cur = new Date(sy, sm - 1, sd);
+      const end = new Date(ey, em - 1, ed);
+      const vacMonthsSet = new Set();
+      while (cur <= end) {
+        const dStr = this.formatDate(cur);
+        if (this.isVacationDay(dStr)) {
+          vacMonthsSet.add(dStr.substring(0, 7));
+        } else if (this.isSchoolOpenDay(dStr)) {
+          totalRentForPeriod += this.getDailyRentForSchoolDay(dStr);
+        }
+        cur.setDate(cur.getDate() + 1);
+      }
+      totalRentForPeriod = parseFloat(totalRentForPeriod.toFixed(2));
+      vacationMonthsInPeriod = vacMonthsSet.size;
+      return { totalRentForPeriod, vacationMonthsInPeriod };
+    }
+
     if (period.monthsList && period.monthsList.length > 0) {
       period.monthsList.forEach(ym => {
-        const rentForThisMonth = this.getRentForMonth(ym);
-        totalRentForPeriod += rentForThisMonth;
+        totalRentForPeriod += this.getRentForMonth(ym);
         if (this.isVacationMonth(ym)) {
           vacationMonthsInPeriod++;
         }
@@ -2459,6 +2555,15 @@ class WaterFlowApp {
     } else {
       totalRentForPeriod = monthlyRentRate * period.monthsCount;
     }
+    return { totalRentForPeriod, vacationMonthsInPeriod };
+  }
+
+  // -------------------------------------------------------------------------
+  // TAB 1: DASHBOARD
+  // -------------------------------------------------------------------------
+  renderDashboard() {
+    const period = this.getDashboardPeriodFilter();
+    const { totalRentForPeriod, vacationMonthsInPeriod } = this.calculatePeriodRent(period);
 
     // Toggle Vacation Month Badge in Dashboard Filter Header
     const vacBadge = document.getElementById('dashVacationMonthBadge');
@@ -3008,19 +3113,11 @@ class WaterFlowApp {
       totalRevenue = filteredDailySales.reduce((acc, d) => acc + (Number(d.revenue) || 0), 0);
       const filteredExpenses = this.data.expenses.filter(period.matchExpense);
       totalCost = filteredExpenses.reduce((acc, exp) => acc + (Number(exp.amount) || 0), 0);
-      totalRent = 0;
-      if (period.monthsList && period.monthsList.length > 0) {
-        period.monthsList.forEach(ym => {
-          totalRent += this.getRentForMonth(ym);
-        });
-      } else {
-        const monthlyRentRate = this.data.shopSettings?.monthlyRent || 10000;
-        totalRent = monthlyRentRate * period.monthsCount;
-      }
+      totalRent = this.calculatePeriodRent(period).totalRentForPeriod;
       netProfit = totalRevenue - (totalCost + totalRent);
     }
 
-    // 1. Trend Chart (Daily if single month, Monthly bar/line if multi-month)
+    // 1. Trend Chart (Daily if single month or customDate <= 45 days, Monthly bar/line if multi-month)
     const ctxTrend = document.getElementById('monthlyTrendChart');
     if (ctxTrend) {
       let labels = [];
@@ -3044,6 +3141,35 @@ class WaterFlowApp {
           if (dayMap[d.date]) {
             dayMap[d.date].revenue = Number(d.revenue) || 0;
             dayMap[d.date].profit = Number(d.profit) || 0;
+          }
+        });
+
+        labels = Object.values(dayMap).map(v => v.dayLabel);
+        revData = Object.values(dayMap).map(v => v.revenue);
+        profitData = Object.values(dayMap).map(v => v.profit);
+      } else if (period.mode === 'customDate' && period.dayCount <= 45) {
+        if (chartTitleElem) chartTitleElem.textContent = `กราฟแนวโน้มยอดขาย & กำไรสุทธิรายวัน (${period.shortLabel})`;
+        const [sy, sm, sd] = period.startDate.split('-').map(Number);
+        const [ey, em, ed] = period.endDate.split('-').map(Number);
+        const cur = new Date(sy, sm - 1, sd);
+        const end = new Date(ey, em - 1, ed);
+        const thaiShortMonths = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+        const dayMap = {};
+        while (cur <= end) {
+          const dStr = this.formatDate(cur);
+          dayMap[dStr] = {
+            revenue: 0,
+            profit: 0,
+            dayLabel: `${cur.getDate()} ${thaiShortMonths[cur.getMonth()]}`
+          };
+          cur.setDate(cur.getDate() + 1);
+        }
+
+        filteredDailySales.forEach(d => {
+          const ds = String(d.date || '').substring(0, 10);
+          if (dayMap[ds]) {
+            dayMap[ds].revenue += Number(d.revenue) || 0;
+            dayMap[ds].profit += Number(d.profit) || 0;
           }
         });
 
@@ -10740,8 +10866,19 @@ class WaterFlowApp {
 
   // รวบรวมข้อมูลกำไรสต๊อกสำหรับวันที่กำหนด (แยกน้ำในตู้ 'fridge' กับ แพ็คขาย 'pack_sell')
   getStockProfitDataForDate(targetDateStr, mode = 'fridge') {
+    return this.getStockProfitDataForRange(targetDateStr, targetDateStr, mode);
+  }
+
+  // รวบรวมข้อมูลกำไรสต๊อกสำหรับช่วงวันที่กำหนด (Custom Date Range)
+  getStockProfitDataForRange(startDateStr, endDateStr, mode = 'fridge') {
+    const sDate = (!startDateStr || !endDateStr || startDateStr <= endDateStr) ? startDateStr : endDateStr;
+    const eDate = (!startDateStr || !endDateStr || startDateStr <= endDateStr) ? endDateStr : startDateStr;
     const logs = this.data.stockLogs || [];
-    const dateLogs = logs.filter(l => l.date === targetDateStr && (l.actionType === 'USE' || l.actionType === 'DIRECT_SET' || Number(l.changeQty) < 0));
+    const dateLogs = logs.filter(l => {
+      const logDate = String(l.date || '').substring(0, 10);
+      if (!logDate || logDate < sDate || logDate > eDate) return false;
+      return (l.actionType === 'USE' || l.actionType === 'DIRECT_SET' || Number(l.changeQty) < 0);
+    });
 
     let totalProfit = 0;
     let totalRevenue = 0;
@@ -10780,6 +10917,7 @@ class WaterFlowApp {
         totalQty += qty;
         saleItems.push({
           id: log.id,
+          date: String(log.date || '').substring(0, 10),
           time: log.time || '-',
           itemName: log.itemName,
           qty: qty,
@@ -10792,10 +10930,17 @@ class WaterFlowApp {
       }
     });
 
+    saleItems.sort((a, b) => {
+      if (b.date !== a.date) return b.date.localeCompare(a.date);
+      return String(b.time || '').localeCompare(String(a.time || ''));
+    });
+
     const marginPct = totalRevenue > 0 ? ((totalProfit / totalRevenue) * 100) : 0;
 
     return {
-      date: targetDateStr,
+      date: sDate,
+      startDate: sDate,
+      endDate: eDate,
       totalProfit: parseFloat(totalProfit.toFixed(2)),
       totalRevenue: parseFloat(totalRevenue.toFixed(2)),
       totalCost: parseFloat(totalCost.toFixed(2)),
@@ -10971,31 +11116,51 @@ class WaterFlowApp {
     }
 
     const todayStr = this.formatDate(new Date());
-    const isToday = (this.selectedStockProfitDate === todayStr);
+    const isRange = Boolean(this.stockProfitRangeMode);
+    const isToday = !isRange && (this.selectedStockProfitDate === todayStr);
 
     // Update Date Controls
+    const singleWrap = document.getElementById('stockProfitSingleDateWrap');
+    const rangeWrap = document.getElementById('stockProfitRangeWrap');
+    const rangeToggleBtn = document.getElementById('btnStockProfitRangeToggle');
     const datePicker = document.getElementById('stockProfitDatePicker');
+    const startPicker = document.getElementById('stockProfitStartDate');
+    const endPicker = document.getElementById('stockProfitEndDate');
     const labelEl = document.getElementById('stockProfitDateDisplayLabel');
     const todayBtn = document.getElementById('btnStockProfitToday');
 
-    if (datePicker) datePicker.value = this.selectedStockProfitDate;
-    if (labelEl) {
-      labelEl.textContent = `ประจำวันที่ ${this.formatThaiDate(this.selectedStockProfitDate)} ${isToday ? '(วันนี้)' : ''}`;
-    }
-    if (todayBtn) {
-      if (isToday) {
-        todayBtn.className = 'btn-fastwork btn-sm';
-        todayBtn.style.background = '#059669';
-        todayBtn.style.borderColor = '#059669';
-      } else {
-        todayBtn.className = 'btn-secondary btn-sm';
-        todayBtn.style.background = '';
-        todayBtn.style.borderColor = '';
+    if (singleWrap) singleWrap.style.display = isRange ? 'none' : 'inline-flex';
+    if (rangeWrap) rangeWrap.style.display = isRange ? 'inline-flex' : 'none';
+    if (rangeToggleBtn) rangeToggleBtn.classList.toggle('is-active', isRange);
+
+    if (isRange) {
+      if (!this.stockProfitEndDate) this.stockProfitEndDate = this.selectedStockProfitDate || todayStr;
+      if (!this.stockProfitStartDate) this.stockProfitStartDate = this.stockProfitEndDate;
+      if (startPicker) startPicker.value = this.stockProfitStartDate;
+      if (endPicker) endPicker.value = this.stockProfitEndDate;
+      if (labelEl) {
+        labelEl.textContent = (this.stockProfitStartDate === this.stockProfitEndDate)
+          ? `ประจำวันที่ ${this.formatThaiDate(this.stockProfitStartDate)}`
+          : `ช่วงวันที่ ${this.formatThaiDate(this.stockProfitStartDate)} - ${this.formatThaiDate(this.stockProfitEndDate)}`;
+      }
+    } else {
+      if (datePicker) datePicker.value = this.selectedStockProfitDate;
+      if (labelEl) {
+        labelEl.textContent = `ประจำวันที่ ${this.formatThaiDate(this.selectedStockProfitDate)} ${isToday ? '(วันนี้)' : ''}`;
+      }
+      if (todayBtn) {
+        if (isToday) {
+          todayBtn.className = 'stk-tool-btn stk-tool-label is-active';
+        } else {
+          todayBtn.className = 'stk-tool-btn stk-tool-label';
+        }
       }
     }
 
     // Get Data (เฉพาะน้ำในตู้)
-    const data = this.getStockProfitDataForDate(this.selectedStockProfitDate, 'fridge');
+    const data = isRange
+      ? this.getStockProfitDataForRange(this.stockProfitStartDate, this.stockProfitEndDate, 'fridge')
+      : this.getStockProfitDataForDate(this.selectedStockProfitDate, 'fridge');
 
     // Update Highlights
     const totalEl = document.getElementById('stockProfitDayTotalVal');
@@ -11036,7 +11201,8 @@ class WaterFlowApp {
         const name = String(item.itemName || '').toLowerCase();
         const unit = String(item.unit || '').toLowerCase();
         const time = String(item.time || '').toLowerCase();
-        return name.includes(searchQuery) || unit.includes(searchQuery) || time.includes(searchQuery);
+        const thaiDate = String(this.formatThaiDate(item.date) || '').toLowerCase();
+        return name.includes(searchQuery) || unit.includes(searchQuery) || time.includes(searchQuery) || thaiDate.includes(searchQuery);
       })
       : data.items;
 
@@ -11055,7 +11221,7 @@ class WaterFlowApp {
         listEl.innerHTML = `
           <div class="text-center text-muted py-3 px-2" style="font-size:0.8rem; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:var(--radius-sm); line-height:1.5;">
             <i data-lucide="package-search" style="width:20px; height:20px; color:#94a3b8; display:block; margin:0 auto 4px;"></i>
-            ไม่มีรายการเบิกขายน้ำในตู้ในวันที่เลือก<br>
+            ${isRange ? 'ไม่มีรายการเบิกขายน้ำในตู้ในช่วงวันที่เลือก' : 'ไม่มีรายการเบิกขายน้ำในตู้ในวันที่เลือก'}<br>
             <span style="font-size:0.75rem; color:#64748b;">(คิดกำไรเฉพาะ <b>น้ำขายในตู้</b> แยกจากของแพ็คขาย บรรจุภัณฑ์ และวัตถุดิบ)</span>
           </div>
         `;
@@ -11075,11 +11241,14 @@ class WaterFlowApp {
         listEl.innerHTML = filteredItems.map(item => {
           const profitColor = item.profit >= 0 ? '#15803d' : '#dc2626';
           const profitSign = item.profit >= 0 ? '+' : '';
+          const timeLabel = isRange && item.date
+            ? `${this.formatThaiDate(item.date)} ⏰ ${item.time}`
+            : `⏰ ${item.time}`;
           return `
             <div class="stock-day-sale-item">
               <div class="stock-day-item-main">
                 <div class="stock-day-item-title-wrap">
-                  <span class="stock-day-item-time">⏰ ${item.time}</span>
+                  <span class="stock-day-item-time">${timeLabel}</span>
                   <b class="stock-day-item-name" title="${this.escapeHtml(item.itemName)}">${this.escapeHtml(item.itemName)}</b>
                 </div>
                 <span class="pill-tag purple-tag stock-day-item-qty">${item.qty} ${this.escapeHtml(item.unit)}</span>
@@ -11219,8 +11388,46 @@ class WaterFlowApp {
     }
   }
 
+  // สลับโหมดเลือกช่วงวันที่กำหนดเอง (Custom Date Range) สำหรับกำไรเบิกขายน้ำในตู้
+  toggleStockProfitRangeMode() {
+    this.stockProfitRangeMode = !this.stockProfitRangeMode;
+    if (this.stockProfitRangeMode) {
+      const baseEnd = this.selectedStockProfitDate || this.formatDate(new Date());
+      if (!this.stockProfitEndDate) this.stockProfitEndDate = baseEnd;
+      if (!this.stockProfitStartDate) {
+        const parts = baseEnd.split('-');
+        if (parts.length === 3) {
+          const d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+          d.setDate(d.getDate() - 6);
+          this.stockProfitStartDate = this.formatDate(d);
+        } else {
+          this.stockProfitStartDate = baseEnd;
+        }
+      }
+    }
+    this.renderStockProfitCard();
+    this.refreshLucide();
+  }
+
+  // อัปเดตเมื่อผู้ใช้เปลี่ยนวันที่เริ่มต้น/สิ้นสุดในโหมดช่วงวันที่
+  onStockProfitRangeChange() {
+    const startVal = document.getElementById('stockProfitStartDate')?.value || '';
+    const endVal = document.getElementById('stockProfitEndDate')?.value || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startVal) || !/^\d{4}-\d{2}-\d{2}$/.test(endVal)) return;
+    if (startVal > endVal) {
+      this.stockProfitStartDate = endVal;
+      this.stockProfitEndDate = startVal;
+    } else {
+      this.stockProfitStartDate = startVal;
+      this.stockProfitEndDate = endVal;
+    }
+    this.renderStockProfitCard();
+    this.refreshLucide();
+  }
+
   // เปลี่ยนวันที่ดูสรุปกำไร (ย้อนหลัง / ถัดไป)
   changeStockProfitDate(offset) {
+    this.stockProfitRangeMode = false;
     if (!this.selectedStockProfitDate) {
       this.selectedStockProfitDate = this.formatDate(new Date());
     }
@@ -11237,6 +11444,7 @@ class WaterFlowApp {
   // ตั้งค่าวันที่ดูสรุปกำไรจาก Date Picker
   setStockProfitDate(dateStr) {
     if (!dateStr) return;
+    this.stockProfitRangeMode = false;
     this.selectedStockProfitDate = dateStr;
     this.renderStockProfitCard();
     this.refreshLucide();
@@ -11244,6 +11452,7 @@ class WaterFlowApp {
 
   // กลับมาดูวันที่ปัจจุบัน (วันนี้)
   setStockProfitDateToToday() {
+    this.stockProfitRangeMode = false;
     this.selectedStockProfitDate = this.formatDate(new Date());
     this.renderStockProfitCard();
     this.refreshLucide();

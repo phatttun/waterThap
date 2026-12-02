@@ -238,6 +238,10 @@
                     <input type="radio" name="dashPeriodMode" value="custom" style="display:none;">
                     <span class="figma-pill-filter">กำหนดเอง</span>
                   </label>
+                  <label class="figma-pill-label">
+                    <input type="radio" name="dashPeriodMode" value="customDate" style="display:none;">
+                    <span class="figma-pill-filter">ช่วงวันที่</span>
+                  </label>
                 </div>
 
                 <div id="dashCustomRangeBox" class="mt-2"
@@ -245,6 +249,13 @@
                   <input type="month" id="dashRangeStartMonth" class="form-input-sm figma-month-input">
                   <span class="text-muted text-sm">ถึง</span>
                   <input type="month" id="dashRangeEndMonth" class="form-input-sm figma-month-input">
+                </div>
+
+                <div id="dashCustomDateRangeBox" class="mt-2"
+                  style="display:none; align-items:center; gap:0.4rem; justify-content:center; flex-wrap:wrap;">
+                  <input type="date" id="dashRangeStartDate" class="form-input-sm figma-month-input" title="วันที่เริ่มต้น">
+                  <span class="text-muted text-sm">ถึง</span>
+                  <input type="date" id="dashRangeEndDate" class="form-input-sm figma-month-input" title="วันที่สิ้นสุด">
                 </div>
               </div>
             </div>
@@ -1279,16 +1290,29 @@
                 </div>
               </div>
               <div class="stk-accord-tools">
-                <button type="button" class="stk-tool-btn" onclick="event.stopPropagation();app.changeStockProfitDate(-1)" title="วันก่อนหน้า">
-                  <i data-lucide="chevron-left" style="width:14px;height:14px;"></i>
+                <div id="stockProfitSingleDateWrap" class="stk-tool-group">
+                  <button type="button" class="stk-tool-btn" onclick="event.stopPropagation();app.changeStockProfitDate(-1)" title="วันก่อนหน้า">
+                    <i data-lucide="chevron-left" style="width:14px;height:14px;"></i>
+                  </button>
+                  <input type="date" id="stockProfitDatePicker" class="stk-tool-date"
+                    onclick="event.stopPropagation()" onchange="app.setStockProfitDate(this.value)">
+                  <button type="button" class="stk-tool-btn" onclick="event.stopPropagation();app.changeStockProfitDate(1)" title="วันถัดไป">
+                    <i data-lucide="chevron-right" style="width:14px;height:14px;"></i>
+                  </button>
+                  <button type="button" class="stk-tool-btn stk-tool-label" id="btnStockProfitToday"
+                    onclick="event.stopPropagation();app.setStockProfitDateToToday()">วันนี้</button>
+                </div>
+                <div id="stockProfitRangeWrap" class="stk-tool-group" style="display:none;">
+                  <input type="date" id="stockProfitStartDate" class="stk-tool-date"
+                    onclick="event.stopPropagation()" onchange="app.onStockProfitRangeChange()" title="วันที่เริ่มต้น">
+                  <span class="stk-range-sep" onclick="event.stopPropagation()">ถึง</span>
+                  <input type="date" id="stockProfitEndDate" class="stk-tool-date"
+                    onclick="event.stopPropagation()" onchange="app.onStockProfitRangeChange()" title="วันที่สิ้นสุด">
+                </div>
+                <button type="button" class="stk-tool-btn stk-tool-label" id="btnStockProfitRangeToggle"
+                  onclick="event.stopPropagation();app.toggleStockProfitRangeMode()" title="เลือกช่วงวันที่กำหนดเอง">
+                  <i data-lucide="calendar-range" style="width:13px;height:13px;"></i> ช่วงวันที่
                 </button>
-                <input type="date" id="stockProfitDatePicker" class="stk-tool-date"
-                  onclick="event.stopPropagation()" onchange="app.setStockProfitDate(this.value)">
-                <button type="button" class="stk-tool-btn" onclick="event.stopPropagation();app.changeStockProfitDate(1)" title="วันถัดไป">
-                  <i data-lucide="chevron-right" style="width:14px;height:14px;"></i>
-                </button>
-                <button type="button" class="stk-tool-btn stk-tool-label" id="btnStockProfitToday"
-                  onclick="event.stopPropagation();app.setStockProfitDateToToday()">วันนี้</button>
                 <button type="button" class="stk-tool-btn stk-tool-label stk-tool-green"
                   onclick="event.stopPropagation();app.openStockProfitHistoryModal()">
                   <i data-lucide="history" style="width:13px;height:13px;"></i> ประวัติ
