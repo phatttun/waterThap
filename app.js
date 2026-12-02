@@ -272,6 +272,87 @@ class WaterFlowApp {
       changed = true;
     }
 
+    // Cleanup: ลบรายการขายน้ำชงที่ถูกลบออกจาก drinkSalesLogs แล้วแต่ยังค้างอยู่ใน dailySales (เทียบ 1-ต่อ-1 ตามวัน)
+    if (Array.isArray(parsed.dailySales) && parsed.dailySales.length > 0) {
+      const splitNoteParts = (str) => {
+        const raw = String(str || '').trim();
+        if (!raw) return [];
+        const parts = [];
+        let cur = '';
+        let depth = 0;
+        for (let i = 0; i < raw.length; i++) {
+          const ch = raw[i];
+          if (ch === '[') depth++;
+          else if (ch === ']' && depth > 0) depth--;
+          if (depth === 0 && ch === ',' && raw[i + 1] === ' ') {
+            if (cur.trim()) parts.push(cur.trim());
+            cur = '';
+            i++;
+          } else {
+            cur += ch;
+          }
+        }
+        if (cur.trim()) parts.push(cur.trim());
+        return parts;
+      };
+
+      const logsByDate = new Map();
+      (parsed.drinkSalesLogs || []).forEach(l => {
+        if (!l || !l.date) return;
+        const dKey = String(l.date).substring(0, 10);
+        if (!logsByDate.has(dKey)) logsByDate.set(dKey, []);
+        const profitNum = Number(l.totalProfit) || 0;
+        const pStr = profitNum >= 0 ? `+฿${profitNum.toFixed(2)}` : `-฿${Math.abs(profitNum).toFixed(2)}`;
+        logsByDate.get(dKey).push({
+          sold: String(Number(l.totalSold) || 0),
+          profitStr: pStr,
+          used: false
+        });
+      });
+
+      const drinkPartRegex = /^💰\s*ขายน้ำชง\s+(\d+)\s*แก้ว\s*(?:\[([^\]]*)\])?\s*\(กำไร\s*([+\-]?฿[\d,]+(?:\.\d+)?)\)$/;
+
+      for (let i = parsed.dailySales.length - 1; i >= 0; i--) {
+        const ex = parsed.dailySales[i];
+        if (!ex) continue;
+        const dStr = String(ex.date || '').substring(0, 10);
+        const noteStr = String(ex.note || '');
+        if (noteStr && /💰\s*ขายน้ำชง/.test(noteStr)) {
+          const dateLogs = logsByDate.get(dStr) || [];
+          const parts = splitNoteParts(noteStr);
+          const keptParts = [];
+          let removedAny = false;
+
+          parts.forEach(part => {
+            const m = part.match(drinkPartRegex);
+            if (!m) {
+              keptParts.push(part);
+              return;
+            }
+            const soldStr = m[1];
+            const profitNorm = m[3].replace(/,/g, '');
+            const matchLog = dateLogs.find(dl => !dl.used && dl.sold === soldStr && dl.profitStr === profitNorm);
+            if (matchLog) {
+              matchLog.used = true;
+              keptParts.push(part);
+            } else {
+              removedAny = true;
+            }
+          });
+
+          if (removedAny) {
+            ex.note = keptParts.join(', ').trim();
+            changed = true;
+          }
+        }
+
+        if ((Number(ex.revenue) || 0) === 0 && (Number(ex.materialCost) || 0) === 0 && (!ex.cupCount || ex.cupCount === 0) && !ex.note) {
+          parsed.dailySales.splice(i, 1);
+          changed = true;
+        }
+      }
+    }
+
     return changed;
   }
 
@@ -3751,7 +3832,7 @@ class WaterFlowApp {
             </div>
 
             <!-- Optional Note -->
-            ${d.note ? this.formatDailySalesNote(d.note, d.id || d.date) : ''}
+            ${d.note ? this.formatDailySalesNote(d.note, d.id || d.date, d.date) : ''}
 
             <!-- Touch Actions -->
             <div class="figma-tx-actions">
@@ -3773,7 +3854,7 @@ class WaterFlowApp {
   }
 
   // จัดรูปแบบหมายเหตุรายการขายในหน้าประวัติยอดขาย (แปลงรายการยาวๆ เป็นการ์ดย่อย + ปุ่มดูทั้งหมด/ย่อ)
-  formatDailySalesNote(noteStr, cardKey) {
+  formatDailySalesNote(noteStr, cardKey, dateStr = null) {
     if (!noteStr) return '';
     const raw = String(noteStr).trim();
     if (!raw) return '';
@@ -3796,33 +3877,60 @@ class WaterFlowApp {
     }
     if (current.trim()) parts.push(current.trim());
 
+    // Build 1-to-1 pool of actual drinkSalesLogs on this date so deleted drink logs are never shown
+    const targetDate = dateStr ? String(dateStr).substring(0, 10) : '';
+    const dateDrinkPool = targetDate
+      ? (this.data.drinkSalesLogs || [])
+          .filter(l => l && String(l.date || '').substring(0, 10) === targetDate)
+          .map(l => {
+            const p = Number(l.totalProfit) || 0;
+            return {
+              sold: String(Number(l.totalSold) || 0),
+              profitStr: p >= 0 ? `+฿${p.toFixed(2)}` : `-฿${Math.abs(p).toFixed(2)}`,
+              used: false
+            };
+          })
+      : null;
+
     // Check if this is a structured list of sale items
-    const parsedItems = parts.map(part => {
+    const parsedItems = [];
+    parts.forEach(part => {
       // Drink sale: 💰 ขายน้ำชง 42 แก้ว [สูตร...] (กำไร +฿252.06)
       const drinkMatch = part.match(/^💰\s*ขายน้ำชง\s+(\d+)\s*แก้ว\s*(?:\[([^\]]+)\])?\s*\(กำไร\s*([+\-]?฿[\d,]+(?:\.\d+)?)\)$/);
       if (drinkMatch) {
-        return {
+        if (dateDrinkPool) {
+          const soldStr = drinkMatch[1];
+          const profitNorm = drinkMatch[3].replace(/,/g, '');
+          const matchLog = dateDrinkPool.find(dl => !dl.used && dl.sold === soldStr && dl.profitStr === profitNorm);
+          if (!matchLog) return; // Skip orphaned drink sale that no longer exists in drinkSalesLogs
+          matchLog.used = true;
+        }
+        parsedItems.push({
           type: 'drink',
           name: `น้ำชง ${drinkMatch[1]} แก้ว`,
           sub: drinkMatch[2] || '',
           qty: `${drinkMatch[1]} แก้ว`,
           profit: drinkMatch[3],
           isLoss: drinkMatch[3].startsWith('-')
-        };
+        });
+        return;
       }
       // Stock/product sale: ขาย <name> x<qty> <unit> (กำไร +฿XX.XX)
       const itemMatch = part.match(/^ขาย\s+(.+?)\s+x([\d,]+(?:\.\d+)?)\s*([^\(\s]+)?\s*\(กำไร\s*([+\-]?฿[\d,]+(?:\.\d+)?)\)$/);
       if (itemMatch) {
-        return {
+        parsedItems.push({
           type: 'item',
           name: itemMatch[1].trim(),
           qty: `×${itemMatch[2]}${itemMatch[3] ? ' ' + itemMatch[3] : ''}`,
           profit: itemMatch[4],
           isLoss: itemMatch[4].startsWith('-')
-        };
+        });
+        return;
       }
-      return { type: 'text', text: part };
+      parsedItems.push({ type: 'text', text: part });
     });
+
+    if (parsedItems.length === 0) return '';
 
     const structuredCount = parsedItems.filter(p => p.type !== 'text').length;
     if (structuredCount === 0) {
@@ -14973,7 +15081,8 @@ class WaterFlowApp {
   // Helper: ลบยอดของ drinkSalesLog ออกจาก dailySales (ใช้ตอนแก้ไขหรือลบประวัติ)
   removeDrinkSaleFromDailySales(log) {
     if (!log || !Array.isArray(this.data.dailySales)) return;
-    const idx = this.data.dailySales.findIndex(d => d && d.date === log.date);
+    const targetDate = String(log.date || '').substring(0, 10);
+    const idx = this.data.dailySales.findIndex(d => d && String(d.date || '').substring(0, 10) === targetDate);
     if (idx === -1) return;
     const ex = this.data.dailySales[idx];
     const rev = Number(log.totalRevenue) || 0;
@@ -14985,18 +15094,24 @@ class WaterFlowApp {
       ex.materialCost = Math.max(0, parseFloat(((Number(ex.materialCost) || 0) - cost).toFixed(2)));
     }
     ex.profit = parseFloat(((Number(ex.profit) || 0) - profit).toFixed(2));
-    // Remove matching note entry if present
+    // Remove matching note entry safely (recipe names may contain ", ")
     if (ex.note) {
       const recNames = (log.recipes || []).map(r => r.name).join(', ') || 'น้ำชง';
       const pStr = profit >= 0 ? `+฿${profit.toFixed(2)}` : `-฿${Math.abs(profit).toFixed(2)}`;
       const exactDesc = `💰 ขายน้ำชง ${log.totalSold} แก้ว [${recNames}] (กำไร ${pStr})`;
+      if (ex.note.includes(exactDesc)) {
+        ex.note = ex.note.split(exactDesc).join('');
+      } else if (log.totalSold !== undefined) {
+        const escapedSold = String(log.totalSold).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const fallbackPattern = new RegExp(`💰\\s*ขายน้ำชง\\s*${escapedSold}\\s*แก้ว\\s*\\[[^\\]]*\\]\\s*\\(กำไร\\s*${pStr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)`);
+        ex.note = ex.note.replace(fallbackPattern, '');
+      }
       ex.note = ex.note
-        .split(', ')
-        .filter(part => part.trim() !== exactDesc)
-        .join(', ')
+        .replace(/,\s*,+/g, ',')
+        .replace(/^,\s*|\s*,\s*$/g, '')
         .trim();
     }
-    if ((Number(ex.revenue) || 0) === 0 && (Number(ex.materialCost) || 0) === 0 && !ex.note && (!ex.cupCount || ex.cupCount === 0)) {
+    if ((Number(ex.revenue) || 0) === 0 && (Number(ex.materialCost) || 0) === 0 && (!ex.cupCount || ex.cupCount === 0)) {
       this.data.dailySales.splice(idx, 1);
     }
   }
