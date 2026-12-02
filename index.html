@@ -598,6 +598,25 @@
               <option value="SCHOOL">🏫 วันเปิดเรียน</option>
               <option value="HOLIDAY">🌴 วันหยุด</option>
             </select>
+            <button type="button" id="btnSalesHistoryRangeToggle" class="stk-tool-btn stk-tool-label"
+              style="height:38px; font-size:0.82rem;" onclick="app.toggleSalesHistoryRangeMode()"
+              title="เลือกช่วงวันที่กำหนดเอง">
+              <i data-lucide="calendar-range" style="width:14px;height:14px;"></i>
+              <span>ช่วงวันที่</span>
+            </button>
+          </div>
+
+          <!-- Custom Date Range Bar for Sales History -->
+          <div id="salesHistoryRangeWrap"
+            style="display:none; align-items:center; gap:0.45rem; flex-wrap:wrap; margin-bottom:0.75rem; padding:0.5rem 0.75rem; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;">
+            <span style="font-size:0.78rem; font-weight:600; color:#475569;">📅 ช่วงวันที่:</span>
+            <input type="date" id="salesHistoryStartDate" class="stk-tool-date"
+              onchange="app.onSalesHistoryRangeChange()" title="วันที่เริ่มต้น">
+            <span class="stk-range-sep">ถึง</span>
+            <input type="date" id="salesHistoryEndDate" class="stk-tool-date"
+              onchange="app.onSalesHistoryRangeChange()" title="วันที่สิ้นสุด">
+            <button type="button" class="stk-tool-btn stk-tool-label" onclick="app.clearSalesHistoryRange()"
+              title="ดูทุกวัน">ล้างช่วงวันที่</button>
           </div>
 
           <!-- Profit Summary Mini Stats -->

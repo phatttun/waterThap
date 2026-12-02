@@ -3803,6 +3803,39 @@ class WaterFlowApp {
     this.renderDailyHistoryTable();
   }
 
+  toggleSalesHistoryRangeMode() {
+    this.salesHistoryRangeMode = !this.salesHistoryRangeMode;
+    if (this.salesHistoryRangeMode) {
+      const todayStr = this.formatDate(new Date());
+      if (!this.salesHistoryEndDate) this.salesHistoryEndDate = todayStr;
+      if (!this.salesHistoryStartDate) {
+        const d = new Date();
+        d.setDate(d.getDate() - 6);
+        this.salesHistoryStartDate = this.formatDate(d);
+      }
+    }
+    this.renderDailyHistoryTable();
+  }
+
+  onSalesHistoryRangeChange() {
+    const startVal = document.getElementById('salesHistoryStartDate')?.value || '';
+    const endVal = document.getElementById('salesHistoryEndDate')?.value || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startVal) || !/^\d{4}-\d{2}-\d{2}$/.test(endVal)) return;
+    if (startVal > endVal) {
+      this.salesHistoryStartDate = endVal;
+      this.salesHistoryEndDate = startVal;
+    } else {
+      this.salesHistoryStartDate = startVal;
+      this.salesHistoryEndDate = endVal;
+    }
+    this.renderDailyHistoryTable();
+  }
+
+  clearSalesHistoryRange() {
+    this.salesHistoryRangeMode = false;
+    this.renderDailyHistoryTable();
+  }
+
   renderDailyHistoryTable() {
     const feedWrap = document.getElementById('todaySalesMobileCards');
     const countBadge = document.getElementById('todayBillCountBadge');
@@ -3815,7 +3848,33 @@ class WaterFlowApp {
     const searchQuery = (document.getElementById('salesHistorySearch')?.value || '').toLowerCase().trim();
     const filterVal = document.getElementById('salesHistoryFilter')?.value || 'ALL';
 
+    // Custom Date Range UI sync
+    const rangeWrap = document.getElementById('salesHistoryRangeWrap');
+    const rangeBtn = document.getElementById('btnSalesHistoryRangeToggle');
+    const startPicker = document.getElementById('salesHistoryStartDate');
+    const endPicker = document.getElementById('salesHistoryEndDate');
+    const isRange = Boolean(this.salesHistoryRangeMode);
+    if (rangeWrap) rangeWrap.style.display = isRange ? 'flex' : 'none';
+    if (rangeBtn) rangeBtn.classList.toggle('is-active', isRange);
+    if (isRange) {
+      const todayStr = this.formatDate(new Date());
+      if (!this.salesHistoryEndDate) this.salesHistoryEndDate = todayStr;
+      if (!this.salesHistoryStartDate) this.salesHistoryStartDate = this.salesHistoryEndDate;
+      if (startPicker) startPicker.value = this.salesHistoryStartDate;
+      if (endPicker) endPicker.value = this.salesHistoryEndDate;
+    }
+
     let list = [...this.data.dailySales];
+
+    // Apply custom date range
+    if (isRange && this.salesHistoryStartDate && this.salesHistoryEndDate) {
+      const sDate = this.salesHistoryStartDate <= this.salesHistoryEndDate ? this.salesHistoryStartDate : this.salesHistoryEndDate;
+      const eDate = this.salesHistoryStartDate <= this.salesHistoryEndDate ? this.salesHistoryEndDate : this.salesHistoryStartDate;
+      list = list.filter(d => {
+        const ds = String(d.date || '').substring(0, 10);
+        return ds >= sDate && ds <= eDate;
+      });
+    }
 
     // Apply filter
     if (filterVal === 'PROFIT') {
@@ -5393,6 +5452,20 @@ class WaterFlowApp {
     const drinks = [];
     const others = [];
 
+    const targetDate = arguments.length > 1 && arguments[1] ? String(arguments[1]).substring(0, 10) : '';
+    const dateDrinkPool = targetDate
+      ? (this.data.drinkSalesLogs || [])
+          .filter(l => l && String(l.date || '').substring(0, 10) === targetDate)
+          .map(l => {
+            const p = Number(l.totalProfit) || 0;
+            return {
+              sold: Number(l.totalSold) || 0,
+              profitStr: p >= 0 ? `+฿${p.toFixed(2)}` : `-฿${Math.abs(p).toFixed(2)}`,
+              used: false
+            };
+          })
+      : null;
+
     parts.forEach(part => {
       // Match drink sales: 💰 ขายน้ำชง 42 แก้ว [recipes] (กำไร +฿252.06)
       const drinkMatch = part.match(/^(?:💰\s*)?ขายน้ำชง\s+(\d+)\s*แก้ว(?:\s*\[([^\]]*)\])?\s*\(กำไร\s*([+-]?฿[\d,.]+)\)$/i);
@@ -5400,6 +5473,12 @@ class WaterFlowApp {
         const cups = parseInt(drinkMatch[1], 10) || 0;
         const recipes = (drinkMatch[2] || '').trim();
         const profitNum = parseFloat(drinkMatch[3].replace(/[฿,]/g, '')) || 0;
+        if (dateDrinkPool) {
+          const pNorm = profitNum >= 0 ? `+฿${profitNum.toFixed(2)}` : `-฿${Math.abs(profitNum).toFixed(2)}`;
+          const matchLog = dateDrinkPool.find(dl => !dl.used && dl.sold === cups && dl.profitStr === pNorm);
+          if (!matchLog) return;
+          matchLog.used = true;
+        }
         drinks.push({ cups, recipes, profit: profitNum });
         return;
       }
@@ -5529,7 +5608,7 @@ class WaterFlowApp {
     }
 
     const rentText = record.dailyRent > 0 ? `รวมค่าเช่า ฿${record.dailyRent}` : 'ไม่คิดค่าเช่า';
-    const parsed = this.parseCalendarNoteItems(record.note || '');
+    const parsed = this.parseCalendarNoteItems(record.note || '', dateStr);
     const hasParsedItems = parsed.items.length > 0 || parsed.drinks.length > 0;
 
     let breakdownHtml = '';
