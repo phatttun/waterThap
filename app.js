@@ -3473,35 +3473,37 @@ class WaterFlowApp {
     if (prevCost) prevCost.textContent = this.formatCurrency(cost);
 
     if (profit >= 0) {
-      if (resultLabel) resultLabel.textContent = 'กำไรสุทธิวันนี้:';
+      if (resultLabel) resultLabel.textContent = 'กำไรสุทธิวันนี้';
       if (prevProfit) {
         prevProfit.textContent = `+${this.formatCurrency(profit)}`;
-        prevProfit.className = 'calc-val text-green font-extrabold';
+        prevProfit.className = 'preview-val text-green font-extrabold';
       }
       if (prevMargin) {
-        prevMargin.textContent = `(กำไร ${margin.toFixed(1)}%)`;
-        prevMargin.style.color = '#047857';
+        prevMargin.textContent = `${margin.toFixed(1)}%`;
+        prevMargin.className = 'figma-badge-margin is-profit';
+        prevMargin.style.color = '';
       }
       if (resultBox) {
-        resultBox.className = 'calc-col highlight-result';
+        resultBox.className = 'figma-hero-preview-item is-result is-profit';
       }
       if (costBreakdownEl) {
         costBreakdownEl.style.display = 'none';
         costBreakdownEl.innerHTML = '';
       }
     } else {
-      if (resultLabel) resultLabel.textContent = 'ขาดทุนวันนี้:';
+      if (resultLabel) resultLabel.textContent = 'ขาดทุนวันนี้';
       const absLoss = Math.abs(profit);
       if (prevProfit) {
         prevProfit.textContent = `-${this.formatCurrency(absLoss)}`;
-        prevProfit.className = 'calc-val text-danger font-extrabold';
+        prevProfit.className = 'preview-val text-danger font-extrabold';
       }
       if (prevMargin) {
-        prevMargin.textContent = `(ขาดทุน)`;
-        prevMargin.style.color = '#dc2626';
+        prevMargin.textContent = `ขาดทุน`;
+        prevMargin.className = 'figma-badge-margin is-loss';
+        prevMargin.style.color = '';
       }
       if (resultBox) {
-        resultBox.className = 'calc-col highlight-result loss';
+        resultBox.className = 'figma-hero-preview-item is-result is-loss';
       }
 
       // แสดงรายละเอียดแจกแจงค่าใช้จ่ายที่ทำให้ขาดทุน

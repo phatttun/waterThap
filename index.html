@@ -423,299 +423,300 @@
         </div>
       </section>
 
-      <!-- TAB 2: TODAY SALES & SUMMARY (Figma Mobile-First Design) -->
+      <!-- TAB 2: TODAY SALES & SUMMARY (Redesigned Responsive POS & Cash Flow) -->
       <section id="tab-today" class="tab-pane">
-        <div class="figma-mobile-container">
+        <div class="td-container">
+          <div class="td-workspace">
 
-          <!-- Top Floating Date Capsule -->
-          <div class="figma-date-capsule">
-            <button type="button" class="figma-capsule-nav" id="btnPrevDay" aria-label="วันก่อนหน้า">
-              <i data-lucide="chevron-left"></i>
-            </button>
-            <label class="figma-capsule-center" for="selectedTodayDateInput" title="แตะเพื่อเลือกวัน">
-              <span class="figma-capsule-dot"></span>
-              <span class="figma-capsule-text" id="displayThaiDateLarge">กำลังโหลด...</span>
-              <span class="figma-capsule-tag" id="dateHubStatusTag">วันเปิดเรียน</span>
-              <input type="date" id="selectedTodayDateInput" class="hub-hidden-date-input">
-            </label>
-            <button type="button" class="figma-capsule-nav" id="btnNextDay" aria-label="วันถัดไป">
-              <i data-lucide="chevron-right"></i>
-            </button>
-          </div>
+            <!-- LEFT COLUMN: Date Selector & Cashier POS -->
+            <div class="td-col-left">
+              <!-- Top Floating Date Capsule -->
+              <div class="figma-date-capsule">
+                <button type="button" class="figma-capsule-nav" id="btnPrevDay" aria-label="วันก่อนหน้า">
+                  <i data-lucide="chevron-left"></i>
+                </button>
+                <label class="figma-capsule-center" for="selectedTodayDateInput" title="แตะเพื่อเลือกวัน">
+                  <span class="figma-capsule-dot"></span>
+                  <span class="figma-capsule-text" id="displayThaiDateLarge">กำลังโหลด...</span>
+                  <span class="figma-capsule-tag" id="dateHubStatusTag">วันเปิดเรียน</span>
+                  <input type="date" id="selectedTodayDateInput" class="hub-hidden-date-input">
+                </label>
+                <button type="button" class="figma-capsule-nav" id="btnNextDay" aria-label="วันถัดไป">
+                  <i data-lucide="chevron-right"></i>
+                </button>
+              </div>
 
-          <!-- Quick Day Jump Segmented Control -->
-          <div class="figma-segmented-control mb-3">
-            <button type="button" class="figma-segment-btn active" id="btnJumpToday">
-              <i data-lucide="sun"></i>
-              <span>วันนี้</span>
-            </button>
-            <button type="button" class="figma-segment-btn" id="btnJumpYesterday">
-              <i data-lucide="history"></i>
-              <span>เมื่อวาน</span>
-            </button>
-            <button type="button" class="figma-segment-btn" id="btnJumpPicker">
-              <i data-lucide="calendar"></i>
-              <span>เลือกวันอื่น</span>
-            </button>
-          </div>
+              <!-- Quick Day Jump Segmented Control -->
+              <div class="figma-segmented-control mb-3">
+                <button type="button" class="figma-segment-btn active" id="btnJumpToday">
+                  <i data-lucide="sun"></i>
+                  <span>วันนี้</span>
+                </button>
+                <button type="button" class="figma-segment-btn" id="btnJumpYesterday">
+                  <i data-lucide="history"></i>
+                  <span>เมื่อวาน</span>
+                </button>
+                <button type="button" class="figma-segment-btn" id="btnJumpPicker">
+                  <i data-lucide="calendar"></i>
+                  <span>เลือกวันอื่น</span>
+                </button>
+              </div>
 
-          <!-- Main Figma Interactive Cashier Card -->
-          <div class="figma-pos-card mb-4">
-            <form id="dailyRevenueForm">
-              <input type="hidden" id="dailyRecordId">
-              <input type="hidden" id="dailyFormDate">
-              <input type="hidden" id="dailyFormCost">
+              <!-- Main Figma Interactive Cashier Card -->
+              <div class="figma-pos-card td-pos-card">
+                <form id="dailyRevenueForm">
+                  <input type="hidden" id="dailyRecordId">
+                  <input type="hidden" id="dailyFormDate">
+                  <input type="hidden" id="dailyFormCost">
 
-              <!-- Hero Amount Display Card (Matching Screen 2 in redesign.jpg) -->
-              <div class="figma-amount-card mb-3">
-                <div class="figma-amount-card-top">
-                  <div class="figma-amount-label">
-                    <i data-lucide="wallet"></i>
-                    <span>ยอดขายประจำวัน (บาท)</span>
+                  <!-- Hero Amount Display Card -->
+                  <div class="figma-amount-card mb-3">
+                    <div class="figma-amount-card-top">
+                      <div class="figma-amount-label">
+                        <i data-lucide="wallet"></i>
+                        <span>ยอดขายประจำวัน (บาท)</span>
+                      </div>
+                      <span class="figma-mode-badge" id="dailyFormModeTag">บันทึกยอดใหม่</span>
+                    </div>
+
+                    <div class="figma-amount-hero">
+                      <span class="figma-currency-symbol">฿</span>
+                      <input type="text" id="dailyFormRevenue" class="figma-amount-hero-input" inputmode="decimal"
+                        placeholder="0" autofocus required autocomplete="off">
+                      <button type="button" class="figma-btn-clear" id="btnClearDailyRevenue" title="ล้างตัวเลข"
+                        style="display:none;">
+                        <i data-lucide="x"></i>
+                      </button>
+                    </div>
+
+                    <!-- Live Profit & Deducted Cost Preview -->
+                    <div class="figma-hero-preview-row" id="dailyProfitBanner">
+                      <div class="figma-hero-preview-item">
+                        <span class="preview-lbl">หักต้นทุนระบบ</span>
+                        <span class="preview-val text-amber font-bold" id="previewDailyCost">฿0</span>
+                      </div>
+                      <div class="figma-hero-preview-sep"></div>
+                      <div class="figma-hero-preview-item" id="previewDailyResultBox">
+                        <span class="preview-lbl" id="previewResultLabel">กำไรสุทธิ</span>
+                        <div class="figma-profit-wrap">
+                          <span class="preview-val text-green font-extrabold" id="previewDailyProfit">฿0</span>
+                          <span class="figma-badge-margin" id="previewDailyMargin">(0%)</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div id="previewDailyCostBreakdown" class="td-cost-breakdown" style="display:none;"></div>
                   </div>
-                  <span class="figma-mode-badge" id="dailyFormModeTag">บันทึกยอดใหม่</span>
-                </div>
 
-                <div class="figma-amount-hero">
-                  <span class="figma-currency-symbol">฿</span>
-                  <input type="text" id="dailyFormRevenue" class="figma-amount-hero-input" inputmode="decimal"
-                    placeholder="0" autofocus required autocomplete="off">
-                  <button type="button" class="figma-btn-clear" id="btnClearDailyRevenue" title="ล้างตัวเลข"
-                    style="display:none;">
-                    <i data-lucide="x"></i>
-                  </button>
-                </div>
-
-                <!-- Live Profit & Deducted Cost Preview inside Amount Hero -->
-                <div class="figma-hero-preview-row" id="dailyProfitBanner">
-                  <div class="figma-hero-preview-item">
-                    <span class="preview-lbl">หักต้นทุนระบบ</span>
-                    <span class="preview-val text-amber font-bold" id="previewDailyCost">฿0</span>
+                  <!-- Quick Add Preset Chips -->
+                  <div class="figma-chips-row mb-3">
+                    <button type="button" class="figma-chip-btn" data-add="50">+50</button>
+                    <button type="button" class="figma-chip-btn" data-add="100">+100</button>
+                    <button type="button" class="figma-chip-btn" data-add="500">+500</button>
+                    <button type="button" class="figma-chip-btn" data-add="1000">+1,000</button>
+                    <button type="button" class="figma-chip-btn exact" data-set="2000">฿2,000</button>
                   </div>
-                  <div class="figma-hero-preview-sep"></div>
-                  <div class="figma-hero-preview-item" id="previewDailyResultBox">
-                    <span class="preview-lbl" id="previewResultLabel">กำไรสุทธิ</span>
-                    <div class="figma-profit-wrap">
-                      <span class="preview-val text-green font-extrabold" id="previewDailyProfit">฿0</span>
-                      <span class="figma-badge-margin" id="previewDailyMargin">(0%)</span>
+
+                  <!-- Embedded Touch Number Pad -->
+                  <div class="figma-keypad-wrapper mb-3">
+                    <div class="figma-keypad-grid">
+                      <button type="button" class="figma-keypad-key" data-key="1">1</button>
+                      <button type="button" class="figma-keypad-key" data-key="2">2</button>
+                      <button type="button" class="figma-keypad-key" data-key="3">3</button>
+                      <button type="button" class="figma-keypad-key" data-key="4">4</button>
+                      <button type="button" class="figma-keypad-key" data-key="5">5</button>
+                      <button type="button" class="figma-keypad-key" data-key="6">6</button>
+                      <button type="button" class="figma-keypad-key" data-key="7">7</button>
+                      <button type="button" class="figma-keypad-key" data-key="8">8</button>
+                      <button type="button" class="figma-keypad-key" data-key="9">9</button>
+                      <button type="button" class="figma-keypad-key" data-key=".">.</button>
+                      <button type="button" class="figma-keypad-key" data-key="0">0</button>
+                      <button type="button" class="figma-keypad-key action-backspace" data-key="backspace" title="ลบตัวเลข">
+                        <i data-lucide="delete"></i>
+                      </button>
                     </div>
                   </div>
+
+                  <!-- Compact Note Section -->
+                  <div class="figma-note-section mb-3">
+                    <div class="figma-note-input-wrap">
+                      <i data-lucide="message-square" class="figma-note-icon"></i>
+                      <input type="text" id="dailyFormNote" class="figma-note-input"
+                        placeholder="หมายเหตุสั้นๆ (เช่น ฝนตก, กีฬาสี)">
+                    </div>
+                    <div class="figma-note-tags mt-1">
+                      <button type="button" class="figma-tag-btn" data-note="เปิดเทอมวันแรก นักเรียนแน่น">เปิดเทอม</button>
+                      <button type="button" class="figma-tag-btn" data-note="ฝนตกช่วงบ่าย ลูกค้าบางตา">ฝนตก</button>
+                      <button type="button" class="figma-tag-btn" data-note="มีกิจกรรมโรงเรียน/กีฬาสี">กีฬาสี</button>
+                      <button type="button" class="figma-tag-btn" data-note="วันศุกร์ ยอดขายดีมาก">วันศุกร์</button>
+                    </div>
+                  </div>
+
+                  <!-- Action Buttons -->
+                  <div class="figma-actions-row">
+                    <button type="button" class="figma-btn-cancel" id="btnResetDailyForm" style="display:none;">
+                      <i data-lucide="x"></i>
+                      <span>ยกเลิก</span>
+                    </button>
+                    <button type="submit" class="figma-btn-save" id="btnSaveDailyRevenue">
+                      <i data-lucide="check-circle-2"></i>
+                      <span>บันทึกยอดขายวันนี้</span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+
+            <!-- RIGHT COLUMN: Cash Flow & Sales History -->
+            <div class="td-col-right">
+              <!-- Cumulative Cash Flow Summary Card -->
+              <div class="cf-card" id="todayCashFlowCard">
+                <div class="cf-header">
+                  <div class="cf-title-wrap">
+                    <div class="cf-icon"><i data-lucide="arrow-left-right"></i></div>
+                    <div>
+                      <div class="cf-title">เงินสดหมุนเวียนร้านค้า</div>
+                      <div class="cf-sub" id="todayCashFlowDateLabel">ยอดขายรวมสะสม เทียบกับ ซื้อของเข้าสต๊อกรวมสะสม</div>
+                    </div>
+                  </div>
+                  <div class="cf-tools">
+                    <div class="cf-mode-pills" id="todayCashFlowModePills">
+                      <button type="button" class="cf-pill active" data-mode="all"
+                        onclick="app.setTodayCashFlowMode('all')">สะสมทั้งหมด</button>
+                      <button type="button" class="cf-pill" data-mode="month"
+                        onclick="app.setTodayCashFlowMode('month')">เดือนนี้</button>
+                      <button type="button" class="cf-pill" data-mode="range"
+                        onclick="app.setTodayCashFlowMode('range')">ช่วงวันที่</button>
+                    </div>
+                    <button type="button" class="cf-action-btn" onclick="app.openExpenseModal()" title="บันทึกซื้อของเข้าสต๊อก">
+                      <i data-lucide="plus"></i>
+                      <span>ซื้อของเข้าสต๊อก</span>
+                    </button>
+                  </div>
                 </div>
-                <!-- รายละเอียดแจกแจงต้นทุนเมื่อขาดทุน -->
-                <div id="previewDailyCostBreakdown"
-                  style="display:none; margin-top:0.4rem; padding:0.4rem 0.6rem; background:#fef2f2; border:1px dashed #f87171; border-radius:var(--radius-sm); font-size:0.75rem; color:#b91c1c; line-height:1.4;">
+                <div id="todayCashFlowRangeWrap" class="cf-range-wrap" style="display:none;">
+                  <span class="cf-range-lbl">📅 ช่วงวันที่:</span>
+                  <input type="date" id="todayCfStartDate" class="stk-tool-date" onchange="app.renderTodayCashFlowCard()">
+                  <span class="stk-range-sep">ถึง</span>
+                  <input type="date" id="todayCfEndDate" class="stk-tool-date" onchange="app.renderTodayCashFlowCard()">
                 </div>
+                <div class="cf-metrics-grid">
+                  <div class="cf-metric is-in">
+                    <span class="cf-metric-lbl">เงินรับเข้า (ยอดขายรวม) <span class="cf-count-pill is-blue" id="todayCashInCount">0 วัน</span></span>
+                    <strong class="cf-metric-val" id="todayCashInVal">฿0</strong>
+                  </div>
+                  <div class="cf-metric is-out">
+                    <span class="cf-metric-lbl">ซื้อของเข้าสต๊อกรวม <span class="cf-count-pill" id="todayCashOutCount">0 บิล</span></span>
+                    <strong class="cf-metric-val" id="todayCashOutVal">฿0</strong>
+                  </div>
+                  <div class="cf-metric is-net" id="todayCashNetBox">
+                    <span class="cf-metric-lbl">เงินสดหมุนเวียนคงเหลือ</span>
+                    <strong class="cf-metric-val" id="todayCashNetVal">฿0</strong>
+                  </div>
+                </div>
+
+                <!-- Breakdown: ยอดรับแยกช่องทาง & หมวดวัตถุดิบ -->
+                <div class="cf-breakdown-strip" id="todayCashFlowBreakdown">
+                  <div class="cf-bd-group">
+                    <span class="cf-bd-title">💰 เงินรับเข้าแยกหมวด:</span>
+                    <span class="cf-bd-chip is-blue">🥤 น้ำชง <b id="todayCfRevBrew">฿0</b></span>
+                    <span class="cf-bd-chip is-green">🛍️ แพ็คขาย <b id="todayCfRevPack">฿0</b></span>
+                    <span class="cf-bd-chip is-cyan">🧊 น้ำในตู้/อื่นๆ <b id="todayCfRevOther">฿0</b></span>
+                  </div>
+                  <div class="cf-bd-group">
+                    <span class="cf-bd-title">🧪 หมวดวัตถุดิบ:</span>
+                    <span class="cf-bd-chip is-amber">ซื้อเข้า <b id="todayCfMatBought">฿0</b></span>
+                    <span class="cf-bd-chip is-blue">ใช้น้ำชง <b id="todayCfMatBrew">฿0</b></span>
+                    <span class="cf-bd-chip is-green">ใช้แพ็คขาย <b id="todayCfMatPack">฿0</b></span>
+                  </div>
+                </div>
+
+                <div class="cf-list-tabs" id="todayCashFlowListTabs">
+                  <button type="button" class="cf-list-tab active" data-tab="expenses"
+                    onclick="app.setTodayCashFlowListTab('expenses')">🧾 บิลซื้อของ (<span id="todayCfTabExpCount">0</span>)</button>
+                  <button type="button" class="cf-list-tab" data-tab="pack_sell"
+                    onclick="app.setTodayCashFlowListTab('pack_sell')">🛍️ ของแพ็คขาย (<span id="todayCfTabPackCount">0</span>)</button>
+                  <button type="button" class="cf-list-tab" data-tab="drink_sales"
+                    onclick="app.setTodayCashFlowListTab('drink_sales')">🥤 ยอดขายน้ำชง (<span id="todayCfTabDrinkCount">0</span>)</button>
+                </div>
+
+                <div class="cf-bills-toolbar" id="todayCashFlowBillsToolbar" style="display:none;">
+                  <div class="cf-bills-search-wrap">
+                    <i data-lucide="search" class="cf-bills-search-ico"></i>
+                    <input type="text" id="todayCfBillsSearch" class="cf-bills-search-input"
+                      placeholder="ค้นหาบิลซื้อของ, หมวดหมู่, วันที่..."
+                      oninput="app.renderTodayCashFlowCard()">
+                    <button type="button" id="todayCfBillsSearchClear" class="cf-bills-search-clear"
+                      onclick="app.clearTodayCashFlowSearch()" style="display:none;" title="ล้างคำค้นหา">✕</button>
+                  </div>
+                  <button type="button" id="btnTodayCfToggleAll" class="cf-toggle-all-btn"
+                    onclick="app.toggleTodayCashFlowShowAll()">แสดงทั้งหมด</button>
+                </div>
+                <div class="cf-bills-wrap" id="todayCashFlowList"></div>
               </div>
 
-              <!-- Quick Add Preset Chips -->
-              <div class="figma-chips-row mb-3">
-                <button type="button" class="figma-chip-btn" data-add="50">+50</button>
-                <button type="button" class="figma-chip-btn" data-add="100">+100</button>
-                <button type="button" class="figma-chip-btn" data-add="500">+500</button>
-                <button type="button" class="figma-chip-btn" data-add="1000">+1,000</button>
-                <button type="button" class="figma-chip-btn exact" data-set="2000">฿2,000</button>
-              </div>
-
-              <!-- Embedded Figma Touch Number Pad (Screen 2 Keypad) -->
-              <div class="figma-keypad-wrapper mb-3">
-                <div class="figma-keypad-grid">
-                  <button type="button" class="figma-keypad-key" data-key="1">1</button>
-                  <button type="button" class="figma-keypad-key" data-key="2">2</button>
-                  <button type="button" class="figma-keypad-key" data-key="3">3</button>
-                  <button type="button" class="figma-keypad-key" data-key="4">4</button>
-                  <button type="button" class="figma-keypad-key" data-key="5">5</button>
-                  <button type="button" class="figma-keypad-key" data-key="6">6</button>
-                  <button type="button" class="figma-keypad-key" data-key="7">7</button>
-                  <button type="button" class="figma-keypad-key" data-key="8">8</button>
-                  <button type="button" class="figma-keypad-key" data-key="9">9</button>
-                  <button type="button" class="figma-keypad-key" data-key=".">.</button>
-                  <button type="button" class="figma-keypad-key" data-key="0">0</button>
-                  <button type="button" class="figma-keypad-key action-backspace" data-key="backspace" title="ลบตัวเลข">
-                    <i data-lucide="delete"></i>
+              <!-- Sales History Card -->
+              <div class="td-history-card">
+                <div class="td-history-header">
+                  <div class="figma-history-title">
+                    <i data-lucide="history"></i>
+                    <span>ประวัติการบันทึกยอดขาย</span>
+                    <span class="figma-history-count" id="todayBillCountBadge">0 วัน</span>
+                  </div>
+                  <button type="button" id="dailySalesSortOrder" class="sort-order-toggle" data-order="newest"
+                    title="คลิกเพื่อสลับ ล่าสุด / เก่าสุด">
+                    <i data-lucide="arrow-up" class="sort-arrow-icon"></i>
+                    <span class="sort-text">ล่าสุด</span>
                   </button>
                 </div>
-              </div>
 
-              <!-- Compact Note Section with Fast Tags -->
-              <div class="figma-note-section mb-3">
-                <div class="figma-note-input-wrap">
-                  <i data-lucide="message-square" class="figma-note-icon"></i>
-                  <input type="text" id="dailyFormNote" class="figma-note-input"
-                    placeholder="บันทึกช่วยจำ (เช่น ฝนตก, กีฬาสี, เปิดเทอม)">
+                <!-- Search & Filter Bar -->
+                <div class="td-history-toolbar">
+                  <div class="td-history-search-wrap">
+                    <i data-lucide="search" class="td-history-search-ico"></i>
+                    <input type="text" id="salesHistorySearch" class="td-history-search-input"
+                      placeholder="ค้นหาวันที่ / โน้ต / ยอดเงิน..."
+                      oninput="app.renderDailyHistoryTable()">
+                  </div>
+                  <select id="salesHistoryFilter" class="td-history-select"
+                    onchange="app.renderDailyHistoryTable()">
+                    <option value="ALL">ทั้งหมด</option>
+                    <option value="PROFIT">🟢 กำไร</option>
+                    <option value="LOSS">🔴 ขาดทุน</option>
+                    <option value="SCHOOL">🏫 วันเปิดเรียน</option>
+                    <option value="HOLIDAY">🌴 วันหยุด</option>
+                  </select>
+                  <button type="button" id="btnSalesHistoryRangeToggle" class="stk-tool-btn stk-tool-label td-range-btn"
+                    onclick="app.toggleSalesHistoryRangeMode()" title="เลือกช่วงวันที่กำหนดเอง">
+                    <i data-lucide="calendar-range" style="width:14px;height:14px;"></i>
+                    <span>ช่วงวันที่</span>
+                  </button>
                 </div>
-                <div class="figma-note-tags mt-1">
-                  <button type="button" class="figma-tag-btn" data-note="เปิดเทอมวันแรก นักเรียนแน่น">เปิดเทอม</button>
-                  <button type="button" class="figma-tag-btn" data-note="ฝนตกช่วงบ่าย ลูกค้าบางตา">ฝนตก</button>
-                  <button type="button" class="figma-tag-btn" data-note="มีกิจกรรมโรงเรียน/กีฬาสี">กีฬาสี</button>
-                  <button type="button" class="figma-tag-btn" data-note="วันศุกร์ ยอดขายดีมาก">วันศุกร์</button>
+
+                <!-- Custom Date Range Bar for Sales History -->
+                <div id="salesHistoryRangeWrap" class="td-range-bar" style="display:none;">
+                  <span class="cf-range-lbl">📅 ช่วงวันที่:</span>
+                  <input type="date" id="salesHistoryStartDate" class="stk-tool-date"
+                    onchange="app.onSalesHistoryRangeChange()" title="วันที่เริ่มต้น">
+                  <span class="stk-range-sep">ถึง</span>
+                  <input type="date" id="salesHistoryEndDate" class="stk-tool-date"
+                    onchange="app.onSalesHistoryRangeChange()" title="วันที่สิ้นสุด">
+                  <button type="button" class="stk-tool-btn stk-tool-label" onclick="app.clearSalesHistoryRange()"
+                    title="ดูทุกวัน">ล้างช่วงวันที่</button>
+                </div>
+
+                <!-- Profit Summary Mini Stats -->
+                <div id="salesHistorySummary" class="td-history-summary">
+                  <!-- Rendered via JS -->
+                </div>
+
+                <!-- Transaction History Stream -->
+                <div class="daily-tx-feed" id="todaySalesMobileCards">
+                  <!-- Rendered via JS -->
                 </div>
               </div>
+            </div>
 
-              <!-- Floating Action Button for Mobile -->
-              <div class="figma-actions-row">
-                <button type="button" class="figma-btn-cancel" id="btnResetDailyForm" style="display:none;">
-                  <i data-lucide="x"></i>
-                  <span>ยกเลิก</span>
-                </button>
-                <button type="submit" class="figma-btn-save" id="btnSaveDailyRevenue">
-                  <i data-lucide="check-circle-2"></i>
-                  <span>บันทึกยอดขายวันนี้</span>
-                </button>
-              </div>
-            </form>
           </div>
-
-          <!-- Cumulative Cash Flow Summary Card (เงินสดหมุนเวียนรวมสะสม) -->
-          <div class="cf-card mb-4" id="todayCashFlowCard">
-            <div class="cf-header">
-              <div class="cf-title-wrap">
-                <div class="cf-icon"><i data-lucide="arrow-left-right"></i></div>
-                <div>
-                  <div class="cf-title">เงินสดหมุนเวียนร้านค้า</div>
-                  <div class="cf-sub" id="todayCashFlowDateLabel">ยอดขายรวมสะสม เทียบกับ ซื้อของเข้าสต๊อกรวมสะสม</div>
-                </div>
-              </div>
-              <div class="cf-tools">
-                <div class="cf-mode-pills" id="todayCashFlowModePills">
-                  <button type="button" class="cf-pill active" data-mode="all"
-                    onclick="app.setTodayCashFlowMode('all')">สะสมทั้งหมด</button>
-                  <button type="button" class="cf-pill" data-mode="month"
-                    onclick="app.setTodayCashFlowMode('month')">เดือนนี้</button>
-                  <button type="button" class="cf-pill" data-mode="range"
-                    onclick="app.setTodayCashFlowMode('range')">ช่วงวันที่</button>
-                </div>
-                <button type="button" class="cf-action-btn" onclick="app.openExpenseModal()" title="บันทึกซื้อของเข้าสต๊อก">
-                  <i data-lucide="plus"></i>
-                  <span>ซื้อของเข้าสต๊อก</span>
-                </button>
-              </div>
-            </div>
-            <div id="todayCashFlowRangeWrap" class="cf-range-wrap" style="display:none;">
-              <span class="cf-range-lbl">📅 ช่วงวันที่:</span>
-              <input type="date" id="todayCfStartDate" class="stk-tool-date" onchange="app.renderTodayCashFlowCard()">
-              <span class="stk-range-sep">ถึง</span>
-              <input type="date" id="todayCfEndDate" class="stk-tool-date" onchange="app.renderTodayCashFlowCard()">
-            </div>
-            <div class="cf-metrics-grid">
-              <div class="cf-metric is-in">
-                <span class="cf-metric-lbl">เงินรับเข้า (ยอดขายรวม) <span class="cf-count-pill is-blue" id="todayCashInCount">0 วัน</span></span>
-                <strong class="cf-metric-val" id="todayCashInVal">฿0</strong>
-              </div>
-              <div class="cf-metric is-out">
-                <span class="cf-metric-lbl">ซื้อของเข้าสต๊อกรวม <span class="cf-count-pill" id="todayCashOutCount">0 บิล</span></span>
-                <strong class="cf-metric-val" id="todayCashOutVal">฿0</strong>
-              </div>
-              <div class="cf-metric is-net" id="todayCashNetBox">
-                <span class="cf-metric-lbl">เงินสดหมุนเวียนคงเหลือ</span>
-                <strong class="cf-metric-val" id="todayCashNetVal">฿0</strong>
-              </div>
-            </div>
-
-            <!-- Breakdown: ยอดรับแยกช่องทาง & หมวดวัตถุดิบที่ใช้ในน้ำชง/แพ็คขาย -->
-            <div class="cf-breakdown-strip" id="todayCashFlowBreakdown">
-              <div class="cf-bd-group">
-                <span class="cf-bd-title">💰 เงินรับเข้าแยกหมวด:</span>
-                <span class="cf-bd-chip is-blue">🥤 น้ำชง <b id="todayCfRevBrew">฿0</b></span>
-                <span class="cf-bd-chip is-green">🛍️ แพ็คขาย <b id="todayCfRevPack">฿0</b></span>
-                <span class="cf-bd-chip is-cyan">🧊 น้ำในตู้/อื่นๆ <b id="todayCfRevOther">฿0</b></span>
-              </div>
-              <div class="cf-bd-group">
-                <span class="cf-bd-title">🧪 หมวดวัตถุดิบ:</span>
-                <span class="cf-bd-chip is-amber">ซื้อเข้า <b id="todayCfMatBought">฿0</b></span>
-                <span class="cf-bd-chip is-blue">ใช้น้ำชง <b id="todayCfMatBrew">฿0</b></span>
-                <span class="cf-bd-chip is-green">ใช้แพ็คขาย <b id="todayCfMatPack">฿0</b></span>
-              </div>
-            </div>
-
-            <div class="cf-list-tabs" id="todayCashFlowListTabs">
-              <button type="button" class="cf-list-tab active" data-tab="expenses"
-                onclick="app.setTodayCashFlowListTab('expenses')">🧾 บิลซื้อของ (<span id="todayCfTabExpCount">0</span>)</button>
-              <button type="button" class="cf-list-tab" data-tab="pack_sell"
-                onclick="app.setTodayCashFlowListTab('pack_sell')">🛍️ ของแพ็คขาย (<span id="todayCfTabPackCount">0</span>)</button>
-              <button type="button" class="cf-list-tab" data-tab="drink_sales"
-                onclick="app.setTodayCashFlowListTab('drink_sales')">🥤 ยอดขายน้ำชง (<span id="todayCfTabDrinkCount">0</span>)</button>
-            </div>
-
-            <div class="cf-bills-toolbar" id="todayCashFlowBillsToolbar" style="display:none;">
-              <div class="cf-bills-search-wrap">
-                <i data-lucide="search" class="cf-bills-search-ico"></i>
-                <input type="text" id="todayCfBillsSearch" class="cf-bills-search-input"
-                  placeholder="ค้นหาบิลซื้อของ, หมวดหมู่, วันที่..."
-                  oninput="app.renderTodayCashFlowCard()">
-                <button type="button" id="todayCfBillsSearchClear" class="cf-bills-search-clear"
-                  onclick="app.clearTodayCashFlowSearch()" style="display:none;" title="ล้างคำค้นหา">✕</button>
-              </div>
-              <button type="button" id="btnTodayCfToggleAll" class="cf-toggle-all-btn"
-                onclick="app.toggleTodayCashFlowShowAll()">แสดงทั้งหมด</button>
-            </div>
-            <div class="cf-bills-wrap" id="todayCashFlowList"></div>
-          </div>
-
-          <!-- History Section Header -->
-          <div class="figma-history-header mb-2"
-            style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
-            <div class="figma-history-title">
-              <i data-lucide="history"></i>
-              <span>ประวัติการบันทึกยอดขาย</span>
-              <span class="figma-history-count" id="todayBillCountBadge">0 วัน</span>
-            </div>
-            <button type="button" id="dailySalesSortOrder" class="sort-order-toggle" data-order="newest"
-              title="คลิกเพื่อสลับ ล่าสุด / เก่าสุด">
-              <i data-lucide="arrow-up" class="sort-arrow-icon"></i>
-              <span class="sort-text">ล่าสุด</span>
-            </button>
-          </div>
-
-          <!-- Search & Filter Bar -->
-          <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap; margin-bottom:0.75rem;">
-            <div style="flex:1; min-width:180px; position:relative;">
-              <i data-lucide="search"
-                style="position:absolute; left:10px; top:50%; transform:translateY(-50%); width:16px; height:16px; color:#94a3b8; pointer-events:none;"></i>
-              <input type="text" id="salesHistorySearch" class="form-input"
-                placeholder="ค้นหาวันที่ / โน้ต / ยอดเงิน..." style="padding-left:34px; font-size:0.85rem; height:38px;"
-                oninput="app.renderDailyHistoryTable()">
-            </div>
-            <select id="salesHistoryFilter" class="form-input"
-              style="width:auto; min-width:120px; font-size:0.85rem; height:38px;"
-              onchange="app.renderDailyHistoryTable()">
-              <option value="ALL">ทั้งหมด</option>
-              <option value="PROFIT">🟢 กำไร</option>
-              <option value="LOSS">🔴 ขาดทุน</option>
-              <option value="SCHOOL">🏫 วันเปิดเรียน</option>
-              <option value="HOLIDAY">🌴 วันหยุด</option>
-            </select>
-            <button type="button" id="btnSalesHistoryRangeToggle" class="stk-tool-btn stk-tool-label"
-              style="height:38px; font-size:0.82rem;" onclick="app.toggleSalesHistoryRangeMode()"
-              title="เลือกช่วงวันที่กำหนดเอง">
-              <i data-lucide="calendar-range" style="width:14px;height:14px;"></i>
-              <span>ช่วงวันที่</span>
-            </button>
-          </div>
-
-          <!-- Custom Date Range Bar for Sales History -->
-          <div id="salesHistoryRangeWrap"
-            style="display:none; align-items:center; gap:0.45rem; flex-wrap:wrap; margin-bottom:0.75rem; padding:0.5rem 0.75rem; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;">
-            <span style="font-size:0.78rem; font-weight:600; color:#475569;">📅 ช่วงวันที่:</span>
-            <input type="date" id="salesHistoryStartDate" class="stk-tool-date"
-              onchange="app.onSalesHistoryRangeChange()" title="วันที่เริ่มต้น">
-            <span class="stk-range-sep">ถึง</span>
-            <input type="date" id="salesHistoryEndDate" class="stk-tool-date"
-              onchange="app.onSalesHistoryRangeChange()" title="วันที่สิ้นสุด">
-            <button type="button" class="stk-tool-btn stk-tool-label" onclick="app.clearSalesHistoryRange()"
-              title="ดูทุกวัน">ล้างช่วงวันที่</button>
-          </div>
-
-          <!-- Profit Summary Mini Stats -->
-          <div id="salesHistorySummary"
-            style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:0.5rem; margin-bottom:0.75rem;">
-            <!-- Rendered via JS -->
-          </div>
-
-          <!-- Transaction History Stream (Unified Cards Feed, No Old Columns Table) -->
-          <div class="daily-tx-feed mb-4" id="todaySalesMobileCards">
-            <!-- Rendered via JS -->
-          </div>
-
         </div>
       </section>
 
