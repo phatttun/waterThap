@@ -9997,15 +9997,22 @@ class WaterFlowApp {
     this.refreshLucide();
   }
 
-  // อัปเดตสรุปยอดจ่ายรวมแยกตามหมวดหมู่สินค้าในหน้าสต๊อก
+  // อัปเดตยอดจ่ายรวม และมูลค่าสต๊อกปัจจุบันแยกตามหมวดหมู่สินค้าในหน้าสต๊อก
   renderStockExpenseSummary() {
     const expenses = this.data.expenses || [];
     const totalAll = expenses.reduce((a, b) => a + (Number(b.amount) || 0), 0);
-    const catIng = expenses.filter(e => e.category === 'INGREDIENT').reduce((a, b) => a + (Number(b.amount) || 0), 0);
-    const catPack = expenses.filter(e => e.category === 'PACKAGING').reduce((a, b) => a + (Number(b.amount) || 0), 0);
-    const catStock = expenses.filter(e => e.category === 'STOCK').reduce((a, b) => a + (Number(b.amount) || 0), 0);
-    const catFridge = expenses.filter(e => e.category === 'FRIDGE_DRINK').reduce((a, b) => a + (Number(b.amount) || 0), 0);
-    const catOther = expenses.filter(e => e.category === 'OTHER').reduce((a, b) => a + (Number(b.amount) || 0), 0);
+
+    const stockItems = this.data.stockItems || [];
+    const sumCurrentStockByCat = (cat) => stockItems
+      .filter(item => item && item.category === cat && (Number(item.qty) || 0) > 0)
+      .reduce((sum, item) => sum + ((Number(item.qty) || 0) * (Number(item.unitCost) || 0)), 0);
+
+    const catIng = sumCurrentStockByCat('INGREDIENT');
+    const catPack = sumCurrentStockByCat('PACKAGING');
+    const catStock = sumCurrentStockByCat('STOCK');
+    const catFridge = sumCurrentStockByCat('FRIDGE_DRINK');
+    const catOther = sumCurrentStockByCat('OTHER');
+    const catPackSell = sumCurrentStockByCat('PACK_SELL');
 
     const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
     setEl('stockExpCategoryTotal', this.formatCurrency(totalAll));
@@ -10015,6 +10022,7 @@ class WaterFlowApp {
     setEl('stockExpCatStock', this.formatCurrency(catStock));
     setEl('stockExpCatFridgeDrink', this.formatCurrency(catFridge));
     setEl('stockExpCatOther', this.formatCurrency(catOther));
+    setEl('stockExpCatPackSell', this.formatCurrency(catPackSell));
   }
 
   setStockFilter(type) {

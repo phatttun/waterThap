@@ -893,6 +893,7 @@ body {
 .stk-chip-dot.purple { background: #8b5cf6; }
 .stk-chip-dot.cyan { background: #0ea5e9; }
 .stk-chip-dot.gray { background: #94a3b8; }
+.stk-chip-dot.green { background: #10b981; }
 
 .stk-chip-val {
   font-weight: 700;
