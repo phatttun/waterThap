@@ -565,6 +565,92 @@
             </form>
           </div>
 
+          <!-- Cumulative Cash Flow Summary Card (เงินสดหมุนเวียนรวมสะสม) -->
+          <div class="cf-card mb-4" id="todayCashFlowCard">
+            <div class="cf-header">
+              <div class="cf-title-wrap">
+                <div class="cf-icon"><i data-lucide="arrow-left-right"></i></div>
+                <div>
+                  <div class="cf-title">เงินสดหมุนเวียนร้านค้า</div>
+                  <div class="cf-sub" id="todayCashFlowDateLabel">ยอดขายรวมสะสม เทียบกับ ซื้อของเข้าสต๊อกรวมสะสม</div>
+                </div>
+              </div>
+              <div class="cf-tools">
+                <div class="cf-mode-pills" id="todayCashFlowModePills">
+                  <button type="button" class="cf-pill active" data-mode="all"
+                    onclick="app.setTodayCashFlowMode('all')">สะสมทั้งหมด</button>
+                  <button type="button" class="cf-pill" data-mode="month"
+                    onclick="app.setTodayCashFlowMode('month')">เดือนนี้</button>
+                  <button type="button" class="cf-pill" data-mode="range"
+                    onclick="app.setTodayCashFlowMode('range')">ช่วงวันที่</button>
+                </div>
+                <button type="button" class="cf-action-btn" onclick="app.openExpenseModal()" title="บันทึกซื้อของเข้าสต๊อก">
+                  <i data-lucide="plus"></i>
+                  <span>ซื้อของเข้าสต๊อก</span>
+                </button>
+              </div>
+            </div>
+            <div id="todayCashFlowRangeWrap" class="cf-range-wrap" style="display:none;">
+              <span class="cf-range-lbl">📅 ช่วงวันที่:</span>
+              <input type="date" id="todayCfStartDate" class="stk-tool-date" onchange="app.renderTodayCashFlowCard()">
+              <span class="stk-range-sep">ถึง</span>
+              <input type="date" id="todayCfEndDate" class="stk-tool-date" onchange="app.renderTodayCashFlowCard()">
+            </div>
+            <div class="cf-metrics-grid">
+              <div class="cf-metric is-in">
+                <span class="cf-metric-lbl">เงินรับเข้า (ยอดขายรวม) <span class="cf-count-pill is-blue" id="todayCashInCount">0 วัน</span></span>
+                <strong class="cf-metric-val" id="todayCashInVal">฿0</strong>
+              </div>
+              <div class="cf-metric is-out">
+                <span class="cf-metric-lbl">ซื้อของเข้าสต๊อกรวม <span class="cf-count-pill" id="todayCashOutCount">0 บิล</span></span>
+                <strong class="cf-metric-val" id="todayCashOutVal">฿0</strong>
+              </div>
+              <div class="cf-metric is-net" id="todayCashNetBox">
+                <span class="cf-metric-lbl">เงินสดหมุนเวียนคงเหลือ</span>
+                <strong class="cf-metric-val" id="todayCashNetVal">฿0</strong>
+              </div>
+            </div>
+
+            <!-- Breakdown: ยอดรับแยกช่องทาง & หมวดวัตถุดิบที่ใช้ในน้ำชง/แพ็คขาย -->
+            <div class="cf-breakdown-strip" id="todayCashFlowBreakdown">
+              <div class="cf-bd-group">
+                <span class="cf-bd-title">💰 เงินรับเข้าแยกหมวด:</span>
+                <span class="cf-bd-chip is-blue">🥤 น้ำชง <b id="todayCfRevBrew">฿0</b></span>
+                <span class="cf-bd-chip is-green">🛍️ แพ็คขาย <b id="todayCfRevPack">฿0</b></span>
+                <span class="cf-bd-chip is-cyan">🧊 น้ำในตู้/อื่นๆ <b id="todayCfRevOther">฿0</b></span>
+              </div>
+              <div class="cf-bd-group">
+                <span class="cf-bd-title">🧪 หมวดวัตถุดิบ:</span>
+                <span class="cf-bd-chip is-amber">ซื้อเข้า <b id="todayCfMatBought">฿0</b></span>
+                <span class="cf-bd-chip is-blue">ใช้น้ำชง <b id="todayCfMatBrew">฿0</b></span>
+                <span class="cf-bd-chip is-green">ใช้แพ็คขาย <b id="todayCfMatPack">฿0</b></span>
+              </div>
+            </div>
+
+            <div class="cf-list-tabs" id="todayCashFlowListTabs">
+              <button type="button" class="cf-list-tab active" data-tab="expenses"
+                onclick="app.setTodayCashFlowListTab('expenses')">🧾 บิลซื้อของ (<span id="todayCfTabExpCount">0</span>)</button>
+              <button type="button" class="cf-list-tab" data-tab="pack_sell"
+                onclick="app.setTodayCashFlowListTab('pack_sell')">🛍️ ของแพ็คขาย (<span id="todayCfTabPackCount">0</span>)</button>
+              <button type="button" class="cf-list-tab" data-tab="drink_sales"
+                onclick="app.setTodayCashFlowListTab('drink_sales')">🥤 ยอดขายน้ำชง (<span id="todayCfTabDrinkCount">0</span>)</button>
+            </div>
+
+            <div class="cf-bills-toolbar" id="todayCashFlowBillsToolbar" style="display:none;">
+              <div class="cf-bills-search-wrap">
+                <i data-lucide="search" class="cf-bills-search-ico"></i>
+                <input type="text" id="todayCfBillsSearch" class="cf-bills-search-input"
+                  placeholder="ค้นหาบิลซื้อของ, หมวดหมู่, วันที่..."
+                  oninput="app.renderTodayCashFlowCard()">
+                <button type="button" id="todayCfBillsSearchClear" class="cf-bills-search-clear"
+                  onclick="app.clearTodayCashFlowSearch()" style="display:none;" title="ล้างคำค้นหา">✕</button>
+              </div>
+              <button type="button" id="btnTodayCfToggleAll" class="cf-toggle-all-btn"
+                onclick="app.toggleTodayCashFlowShowAll()">แสดงทั้งหมด</button>
+            </div>
+            <div class="cf-bills-wrap" id="todayCashFlowList"></div>
+          </div>
+
           <!-- History Section Header -->
           <div class="figma-history-header mb-2"
             style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">

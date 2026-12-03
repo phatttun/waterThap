@@ -3799,8 +3799,286 @@ class WaterFlowApp {
     const badge = document.getElementById('todaySalesBadge');
     if (badge) badge.textContent = actualToday ? this.formatCurrency(actualToday.revenue) : '0 บ.';
 
+    // Render Daily Cash Flow Card (เงินสดหมุนเวียนประจำวัน)
+    this.renderTodayCashFlowCard(selectedDate);
+
     // Render Daily Sales History Table
     this.renderDailyHistoryTable();
+  }
+
+  setTodayCashFlowListTab(tab) {
+    this.todayCashFlowListTab = tab || 'expenses';
+    this.renderTodayCashFlowCard();
+  }
+
+  toggleTodayCashFlowShowAll() {
+    this.todayCashFlowShowAll = !this.todayCashFlowShowAll;
+    this.renderTodayCashFlowCard();
+  }
+
+  clearTodayCashFlowSearch() {
+    const input = document.getElementById('todayCfBillsSearch');
+    if (input) input.value = '';
+    this.renderTodayCashFlowCard();
+  }
+
+  setTodayCashFlowMode(mode) {
+    this.todayCashFlowMode = mode || 'all';
+    if (this.todayCashFlowMode === 'range') {
+      const endEl = document.getElementById('todayCfEndDate');
+      const startEl = document.getElementById('todayCfStartDate');
+      const todayStr = this.formatDate(new Date());
+      if (endEl && !endEl.value) endEl.value = todayStr;
+      if (startEl && !startEl.value) {
+        const d = new Date();
+        d.setDate(d.getDate() - 6);
+        startEl.value = this.formatDate(d);
+      }
+    }
+    this.renderTodayCashFlowCard();
+  }
+
+  renderTodayCashFlowCard(targetDate = null) {
+    const card = document.getElementById('todayCashFlowCard');
+    if (!card) return;
+
+    const mode = this.todayCashFlowMode || 'all';
+    const selectedDate = targetDate || document.getElementById('selectedTodayDateInput')?.value || this.formatDate(new Date());
+    const selectedYM = selectedDate.substring(0, 7);
+
+    // Sync mode pills & range bar
+    document.querySelectorAll('#todayCashFlowModePills .cf-pill').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.mode === mode);
+    });
+    const rangeWrap = document.getElementById('todayCashFlowRangeWrap');
+    if (rangeWrap) rangeWrap.style.display = mode === 'range' ? 'flex' : 'none';
+
+    let salesList = this.data.dailySales || [];
+    let expList = this.data.expenses || [];
+    let packList = this.data.packSellLogs || [];
+    let drinkList = this.data.drinkSalesLogs || [];
+    let stockLogList = this.data.stockLogs || [];
+    let subText = 'ยอดขายรวมสะสม เทียบกับ ซื้อของเข้าสต๊อกรวมสะสม';
+
+    if (mode === 'month') {
+      const [y, m] = selectedYM.split('-').map(Number);
+      subText = `ประจำเดือน ${this.formatThaiMonthYear(y, m - 1)} (ยอดขาย − ซื้อของเข้าสต๊อก)`;
+      salesList = salesList.filter(d => d && String(d.date || '').startsWith(selectedYM));
+      expList = expList.filter(e => e && String(e.date || '').startsWith(selectedYM));
+      packList = packList.filter(p => p && String(p.date || '').startsWith(selectedYM));
+      drinkList = drinkList.filter(d => d && String(d.date || '').startsWith(selectedYM));
+      stockLogList = stockLogList.filter(l => l && String(l.date || '').startsWith(selectedYM));
+    } else if (mode === 'range') {
+      let sDate = document.getElementById('todayCfStartDate')?.value || '';
+      let eDate = document.getElementById('todayCfEndDate')?.value || '';
+      if (sDate && eDate && sDate > eDate) {
+        const tmp = sDate; sDate = eDate; eDate = tmp;
+      }
+      if (sDate && eDate) {
+        subText = `ช่วงวันที่ ${this.formatThaiDate(sDate)} – ${this.formatThaiDate(eDate)}`;
+        const inRange = (dt) => {
+          const ds = String(dt || '').substring(0, 10);
+          return ds >= sDate && ds <= eDate;
+        };
+        salesList = salesList.filter(d => d && inRange(d.date));
+        expList = expList.filter(e => e && inRange(e.date));
+        packList = packList.filter(p => p && inRange(p.date));
+        drinkList = drinkList.filter(d => d && inRange(d.date));
+        stockLogList = stockLogList.filter(l => l && inRange(l.date));
+      }
+    }
+
+    const dateLabel = document.getElementById('todayCashFlowDateLabel');
+    if (dateLabel) dateLabel.textContent = subText;
+
+    const cashIn = salesList.reduce((sum, d) => sum + (Number(d?.revenue) || 0), 0);
+    const cashOut = expList.reduce((sum, e) => sum + (Number(e?.amount) || 0), 0);
+    const cashNet = cashIn - cashOut;
+
+    // Breakdown: รายรับแยกหมวด (น้ำชง / แพ็คขาย / น้ำในตู้และอื่นๆ) & หมวดวัตถุดิบ
+    const revBrew = drinkList.reduce((sum, d) => sum + (Number(d?.totalRevenue) || 0), 0);
+    let revPack = 0;
+    stockLogList.forEach(l => {
+      if (!l || l.actionType !== 'USE' || !(Number(l.changeQty) < 0) || l.isReversal) return;
+      if (this.isPackSellLogEntry(l)) {
+        const parsed = this.parseProfitInfoFromLog(l);
+        if (parsed) revPack += Number(parsed.revenue) || 0;
+      }
+    });
+    const revOther = Math.max(0, cashIn - revBrew - revPack);
+
+    const matBought = expList
+      .filter(e => e && e.category === 'INGREDIENT')
+      .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+    const matBrewUsed = drinkList.reduce((sum, d) => sum + (Number(d?.grandTotalWaterCost) || 0), 0);
+    const matPackUsed = packList.reduce((sum, p) => {
+      const qty = Number(p?.qty) || 0;
+      const matPer = Number(p?.matCostPer) || 0;
+      return sum + (qty * matPer);
+    }, 0);
+
+    const setElText = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+    setElText('todayCfRevBrew', this.formatCurrency(revBrew));
+    setElText('todayCfRevPack', this.formatCurrency(revPack));
+    setElText('todayCfRevOther', this.formatCurrency(revOther));
+    setElText('todayCfMatBought', this.formatCurrency(matBought));
+    setElText('todayCfMatBrew', this.formatCurrency(matBrewUsed));
+    setElText('todayCfMatPack', this.formatCurrency(matPackUsed));
+    setElText('todayCfTabExpCount', String(expList.length));
+    setElText('todayCfTabPackCount', String(packList.length));
+    setElText('todayCfTabDrinkCount', String(drinkList.length));
+
+    const activeListTab = this.todayCashFlowListTab || 'expenses';
+    document.querySelectorAll('#todayCashFlowListTabs .cf-list-tab').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tab === activeListTab);
+    });
+
+    const inEl = document.getElementById('todayCashInVal');
+    const inCountEl = document.getElementById('todayCashInCount');
+    const outEl = document.getElementById('todayCashOutVal');
+    const outCountEl = document.getElementById('todayCashOutCount');
+    const netEl = document.getElementById('todayCashNetVal');
+    const netBox = document.getElementById('todayCashNetBox');
+    const listEl = document.getElementById('todayCashFlowList');
+
+    if (inEl) inEl.textContent = this.formatCurrency(cashIn);
+    if (inCountEl) inCountEl.textContent = `${salesList.length} วัน`;
+    if (outEl) outEl.textContent = this.formatCurrency(cashOut);
+    if (outCountEl) outCountEl.textContent = `${expList.length} บิล`;
+    if (netEl) {
+      netEl.textContent = cashNet >= 0
+        ? `+${this.formatCurrency(cashNet)}`
+        : `-${this.formatCurrency(Math.abs(cashNet))}`;
+    }
+    if (netBox) {
+      netBox.classList.toggle('is-pos', cashNet >= 0);
+      netBox.classList.toggle('is-neg', cashNet < 0);
+    }
+
+    if (listEl) {
+      const billsToolbar = document.getElementById('todayCashFlowBillsToolbar');
+      const searchInput = document.getElementById('todayCfBillsSearch');
+      const searchClear = document.getElementById('todayCfBillsSearchClear');
+      const toggleBtn = document.getElementById('btnTodayCfToggleAll');
+      const searchQuery = (searchInput?.value || '').trim().toLowerCase();
+      if (searchClear) searchClear.style.display = searchQuery ? 'block' : 'none';
+
+      const sourceList = activeListTab === 'pack_sell'
+        ? packList
+        : (activeListTab === 'drink_sales' ? drinkList : expList);
+      if (billsToolbar) billsToolbar.style.display = sourceList.length > 0 ? 'flex' : 'none';
+
+      const catMap = {
+        INGREDIENT: { label: 'วัตถุดิบ', cls: 'blue-tag' },
+        PACKAGING: { label: 'บรรจุภัณฑ์', cls: 'orange-tag' },
+        FRIDGE_DRINK: { label: 'น้ำในตู้', cls: 'cyan-tag' },
+        STOCK: { label: 'ยกลัง', cls: 'purple-tag' },
+        PACK_SELL: { label: 'แพ็คขาย', cls: 'green-tag' },
+        OTHER: { label: 'อื่นๆ', cls: 'gray-tag' }
+      };
+
+      const sortedSource = [...sourceList].sort((a, b) => String(b?.date || '').localeCompare(String(a?.date || '')));
+      const filteredItems = searchQuery
+        ? sortedSource.filter(item => {
+            const dateRaw = String(item?.date || '').toLowerCase();
+            const dateThai = item?.date ? String(this.formatThaiDate(item.date) || '').toLowerCase() : '';
+            if (activeListTab === 'pack_sell') {
+              const pName = String(item?.productName || '').toLowerCase();
+              const mName = String(item?.matName || '').toLowerCase();
+              const pkgName = String(item?.pkgName || '').toLowerCase();
+              return pName.includes(searchQuery) || mName.includes(searchQuery) || pkgName.includes(searchQuery) || dateRaw.includes(searchQuery) || dateThai.includes(searchQuery);
+            }
+            if (activeListTab === 'drink_sales') {
+              const recNames = (item?.recipes || []).map(r => r.name).join(' ').toLowerCase();
+              const soldStr = String(item?.totalSold || '');
+              return recNames.includes(searchQuery) || soldStr.includes(searchQuery) || dateRaw.includes(searchQuery) || dateThai.includes(searchQuery) || 'น้ำชง'.includes(searchQuery);
+            }
+            const cat = catMap[item?.category] || catMap.OTHER;
+            const title = String(item?.title || '').toLowerCase();
+            const note = String(item?.note || '').toLowerCase();
+            const supplier = String(item?.supplier || '').toLowerCase();
+            const amt = String(item?.amount || '');
+            return title.includes(searchQuery) || cat.label.toLowerCase().includes(searchQuery) || note.includes(searchQuery) || supplier.includes(searchQuery) || dateRaw.includes(searchQuery) || dateThai.includes(searchQuery) || amt.includes(searchQuery);
+          })
+        : sortedSource;
+
+      const showAll = Boolean(this.todayCashFlowShowAll) || Boolean(searchQuery);
+      if (toggleBtn) {
+        if (sourceList.length <= 3) {
+          toggleBtn.style.display = 'none';
+        } else {
+          toggleBtn.style.display = 'inline-flex';
+          toggleBtn.classList.toggle('is-active', Boolean(this.todayCashFlowShowAll));
+          toggleBtn.textContent = this.todayCashFlowShowAll ? 'ย่อ (แสดง 3 รายการ)' : `แสดงทั้งหมด (${sourceList.length})`;
+        }
+      }
+
+      listEl.classList.toggle('is-expanded', showAll && filteredItems.length > 3);
+
+      const displayItems = showAll ? filteredItems : filteredItems.slice(0, 3);
+      if (sourceList.length === 0) {
+        const emptyMsg = activeListTab === 'pack_sell'
+          ? 'ยังไม่มีประวัติของแพ็คขายในช่วงที่เลือก'
+          : (activeListTab === 'drink_sales' ? 'ยังไม่มีประวัติยอดขายน้ำชงในช่วงที่เลือก' : 'ยังไม่มีรายการซื้อของเข้าสต๊อกในช่วงที่เลือก');
+        listEl.innerHTML = `<div class="cf-empty-note">${emptyMsg}</div>`;
+      } else if (filteredItems.length === 0) {
+        listEl.innerHTML = `<div class="cf-empty-note">ไม่พบรายการที่ตรงกับ "${this.escapeHtml(searchInput.value.trim())}"</div>`;
+      } else {
+        const headerHint = searchQuery
+          ? `<div style="font-size:0.72rem; color:#2563eb; font-weight:600; margin-bottom:0.15rem;">พบ ${filteredItems.length} จาก ${sourceList.length} รายการ</div>`
+          : (sourceList.length > 3 && !showAll
+            ? `<div style="font-size:0.72rem; color:#64748b; font-weight:600; margin-bottom:0.15rem;">รายการล่าสุด (แสดง 3 จาก ${sourceList.length} รายการ)</div>`
+            : (sourceList.length > 3 ? `<div style="font-size:0.72rem; color:#64748b; font-weight:600; margin-bottom:0.15rem;">แสดงทั้งหมด ${filteredItems.length} รายการ</div>` : ''));
+
+        listEl.innerHTML = headerHint + displayItems.map(item => {
+          const itemDate = item?.date ? this.formatThaiDate(item.date) : '';
+          if (activeListTab === 'pack_sell') {
+            const qty = Number(item.qty) || 0;
+            const matCostTotal = qty * (Number(item.matCostPer) || 0);
+            const revTotal = Number(item.totalRevenue) || 0;
+            return `
+              <div class="cf-bill-item">
+                <div class="cf-bill-left" style="flex-wrap:wrap;">
+                  <span class="pill-tag green-tag" style="font-size:0.68rem; padding:0.1rem 0.45rem; flex-shrink:0;">แพ็คขาย</span>
+                  <span class="cf-bill-name" title="${this.escapeHtml(item.productName || '-')}">${this.escapeHtml(item.productName || '-')} (${qty} ชิ้น)</span>
+                  ${item.matName ? `<span style="font-size:0.68rem; color:#475569;">· วัตถุดิบ: ${this.escapeHtml(item.matName)} (ทุน ${this.formatCurrency(matCostTotal)})</span>` : ''}
+                  ${itemDate ? `<span style="font-size:0.68rem; color:#94a3b8; flex-shrink:0;">${itemDate}</span>` : ''}
+                </div>
+                <span class="cf-bill-amt" style="color:#15803d;">+${this.formatCurrency(revTotal)}</span>
+              </div>
+            `;
+          }
+          if (activeListTab === 'drink_sales') {
+            const recNames = (item.recipes || []).map(r => r.name).join(', ') || 'น้ำชง';
+            const waterCost = Number(item.grandTotalWaterCost) || 0;
+            const revTotal = Number(item.totalRevenue) || 0;
+            return `
+              <div class="cf-bill-item">
+                <div class="cf-bill-left" style="flex-wrap:wrap;">
+                  <span class="pill-tag blue-tag" style="font-size:0.68rem; padding:0.1rem 0.45rem; flex-shrink:0;">น้ำชง ${item.totalSold || 0} แก้ว</span>
+                  <span class="cf-bill-name" title="${this.escapeHtml(recNames)}">${this.escapeHtml(recNames)}</span>
+                  <span style="font-size:0.68rem; color:#475569;">· ทุนวัตถุดิบ ${this.formatCurrency(waterCost)}</span>
+                  ${itemDate ? `<span style="font-size:0.68rem; color:#94a3b8; flex-shrink:0;">${itemDate}</span>` : ''}
+                </div>
+                <span class="cf-bill-amt" style="color:#1d4ed8;">+${this.formatCurrency(revTotal)}</span>
+              </div>
+            `;
+          }
+          const cat = catMap[item.category] || catMap.OTHER;
+          return `
+            <div class="cf-bill-item">
+              <div class="cf-bill-left">
+                <span class="pill-tag ${cat.cls}" style="font-size:0.68rem; padding:0.1rem 0.45rem; flex-shrink:0;">${cat.label}</span>
+                <span class="cf-bill-name" title="${this.escapeHtml(item.title || '-')}">${this.escapeHtml(item.title || '-')}</span>
+                ${itemDate ? `<span style="font-size:0.68rem; color:#94a3b8; flex-shrink:0;">${itemDate}</span>` : ''}
+              </div>
+              <span class="cf-bill-amt">-${this.formatCurrency(Number(item.amount) || 0)}</span>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+    this.refreshLucide();
   }
 
   toggleSalesHistoryRangeMode() {
@@ -4228,6 +4506,7 @@ class WaterFlowApp {
   // TAB 3: EXPENSES & INGREDIENT COSTS
   // -------------------------------------------------------------------------
   renderExpenses() {
+    this.renderTodayCashFlowCard();
     const filter = document.getElementById('expenseCategoryFilter')?.value || 'ALL';
     const searchInput = document.getElementById('expenseSearchInput');
     const query = (searchInput?.value || '').toLowerCase().trim();
