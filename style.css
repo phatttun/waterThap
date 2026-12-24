@@ -19550,3 +19550,165 @@ body {
     border-radius: 16px;
   }
 }
+
+
+/* ==========================================================
+   DRINK SALES HISTORY CARD (.dsh-card-clean) CLEAN STRUCTURED LAYOUT
+   ========================================================== */
+#tab-drink-sales .dsh-card-clean {
+  border-radius: 22px !important;
+  border: 1px solid #eef0f6 !important;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04) !important;
+  padding: 1rem 1.05rem !important;
+  gap: 0.75rem !important;
+}
+
+#tab-drink-sales .dsh-total-pill {
+  background: #1b1544;
+  color: #ffffff;
+  border: none;
+  border-radius: 9999px;
+  padding: 0.22rem 0.72rem;
+  font-weight: 700;
+}
+
+/* Cup Sizes: Clean 2-Column Grid Cards (No cramped inline wrapping) */
+#tab-drink-sales .dsh-sizes-wrap {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+#tab-drink-sales .dsh-size-chip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "tag qty"
+    "meta meta";
+  align-items: center;
+  gap: 0.22rem 0.4rem;
+  padding: 0.55rem 0.7rem;
+  background: #f8f9fd;
+  border: 1px solid #eef0f6;
+  border-radius: 14px;
+}
+
+#tab-drink-sales .dsh-size-tag {
+  grid-area: tag;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #6d28d9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#tab-drink-sales .dsh-size-qty {
+  grid-area: qty;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #111827;
+  background: #ede9fe;
+  padding: 0.1rem 0.5rem;
+  border-radius: 9999px;
+  white-space: nowrap;
+}
+
+#tab-drink-sales .dsh-size-meta {
+  grid-area: meta;
+  font-size: 0.72rem;
+  color: #64748b;
+  font-weight: 500;
+}
+
+/* Recipes & Water Stats Box: Soft Pastel Card + 3-Col Water Strip */
+#tab-drink-sales .dsh-recipes-box {
+  background: #f8f9fd;
+  border: 1px solid #eef0f6;
+  border-radius: 16px;
+  padding: 0.65rem 0.75rem;
+  gap: 0.55rem;
+}
+
+#tab-drink-sales .dsh-recipes-pills {
+  gap: 0.35rem;
+}
+
+#tab-drink-sales .dsh-recipe-pill {
+  background: #ffffff;
+  border: 1px solid #e9d5ff;
+  color: #5b21b6;
+  border-radius: 9999px;
+  padding: 0.2rem 0.62rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+#tab-drink-sales .dsh-recipe-pill b {
+  color: #1b1544;
+  margin-left: 0.15rem;
+}
+
+#tab-drink-sales .dsh-water-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+  padding-top: 0.5rem;
+  border-top: 1px dashed #e2e8f0;
+  color: #475569;
+  font-size: 0.74rem;
+}
+
+#tab-drink-sales .dsh-water-bar > i,
+#tab-drink-sales .dsh-water-bar > svg,
+#tab-drink-sales .dsh-water-bar .dsh-dot {
+  display: none;
+}
+
+#tab-drink-sales .dsh-water-bar > span:not(.dsh-dot) {
+  background: #ffffff;
+  border: 1px solid #eef0f6;
+  border-radius: 12px;
+  padding: 0.35rem 0.45rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.05rem;
+  font-weight: 600;
+}
+
+#tab-drink-sales .dsh-water-bar > span:not(.dsh-dot) b {
+  font-size: 0.84rem;
+  color: #111827;
+}
+
+#tab-drink-sales .dsh-water-bar > span.text-primary {
+  background: #e0f2fe;
+  border-color: #bae6fd;
+  color: #0369a1 !important;
+}
+
+#tab-drink-sales .dsh-water-bar > span.text-primary b {
+  color: #0369a1;
+}
+
+/* Finance Summary Grid at Card Bottom */
+#tab-drink-sales .dsh-finance-grid {
+  background: #f8f9fd;
+  border: 1px solid #eef0f6;
+  border-radius: 16px;
+  padding: 0.55rem 0.65rem;
+}
+
+#tab-drink-sales .dsh-fin-item.highlight {
+  background: #ecfdf5;
+  border-radius: 12px;
+  padding: 0.25rem 0.45rem;
+}
+
+@media (max-width: 380px) {
+  #tab-drink-sales .dsh-sizes-wrap {
+    grid-template-columns: 1fr;
+  }
+}
