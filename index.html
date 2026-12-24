@@ -25,18 +25,28 @@
 
 <body>
   <div class="app-layout">
-    <!-- Mobile Top Header (Modern Minimalist App Bar) -->
+    <!-- Mobile Top Header (iPhone App Bar Redesign) -->
     <header class="mobile-header">
-      <button id="mobileMenuBtn" class="icon-btn mobile-menu-trigger" aria-label="เปิดเมนู">
-        <i data-lucide="menu"></i>
-      </button>
       <div class="mobile-brand">
-        <img src="ร้านน้ำยายแต๊ป.png" alt="โลโก้ร้านน้ำยายแต๊ป" class="brand-logo-img mobile-brand-logo">
-        <span class="brand-name">ร้านน้ำยายแต๊ป</span>
+        <div class="mobile-avatar-wrap">
+          <img src="ร้านน้ำยายแต๊ป.png" alt="โลโก้ร้านน้ำยายแต๊ป" class="brand-logo-img mobile-brand-logo">
+        </div>
+        <div class="mobile-greeting-wrap">
+          <span class="mobile-greeting-text">สวัสดี, <span class="brand-name">ร้านน้ำยายแต๊ป</span> 👋</span>
+          <div id="cloudSyncStatusMobile" class="cloud-sync-badge mobile-sync-pill" title="สถานะเชื่อมต่อคลาวด์">
+            <span class="sync-dot"></span>
+            <span class="sync-text">ซิงค์</span>
+          </div>
+        </div>
       </div>
-      <div id="cloudSyncStatusMobile" class="cloud-sync-badge" title="สถานะเชื่อมต่อคลาวด์">
-        <span class="sync-dot"></span>
-        <span class="sync-text">ซิงค์</span>
+      <div class="mobile-header-actions">
+        <button type="button" class="mobile-circle-btn" onclick="app.switchTab('stock-low')" aria-label="สินค้าใกล้หมด">
+          <i data-lucide="bell"></i>
+          <span class="mobile-bell-dot" id="mobileBellBadge" style="display:none;"></span>
+        </button>
+        <button id="mobileMenuBtn" class="mobile-circle-btn mobile-menu-trigger" aria-label="เปิดเมนู">
+          <i data-lucide="menu"></i>
+        </button>
       </div>
     </header>
 
@@ -154,6 +164,72 @@
       <!-- TAB 1: DASHBOARD (Executive Overview Design System) -->
       <section id="tab-dashboard" class="tab-pane active">
         <div class="dash-overview-container">
+
+          <!-- Mobile-Only iPhone Redesign Top Section -->
+          <div class="mobile-dash-showcase">
+            <div class="mobile-dash-intro">
+              <h2 class="mobile-dash-title" id="mobileDashShopTitle">ร้านน้ำยายแต๊ป</h2>
+              <p class="mobile-dash-date" id="mobileDashDateText">วันนี้กำลังโหลด...</p>
+            </div>
+
+            <!-- Two Pastel/Vibrant Quick Action Cards (Purple & Amber) -->
+            <div class="mobile-hero-duo">
+              <button type="button" class="mobile-duo-card is-purple" onclick="app.switchTab('today')">
+                <span class="mobile-duo-plus"><i data-lucide="plus"></i></span>
+                <div class="mobile-duo-texts">
+                  <span class="mobile-duo-sub">บันทึก</span>
+                  <span class="mobile-duo-main">ขายวันนี้</span>
+                </div>
+              </button>
+              <button type="button" class="mobile-duo-card is-amber" onclick="app.openExpenseModal()">
+                <span class="mobile-duo-plus"><i data-lucide="plus"></i></span>
+                <div class="mobile-duo-texts">
+                  <span class="mobile-duo-sub">เพิ่มรายการ</span>
+                  <span class="mobile-duo-main">รายจ่าย</span>
+                </div>
+              </button>
+            </div>
+
+            <!-- Horizontal Progress Pill Card (Rent Goal) -->
+            <div class="mobile-progress-pill-card" onclick="app.switchTab('calendar')">
+              <div class="mpp-left">
+                <span class="mpp-title">เป้าหมายค่าเช่าร้าน</span>
+                <span class="mpp-sub">กำไรสะสมคุ้มค่าเช่า</span>
+              </div>
+              <div class="mpp-right">
+                <div class="mpp-track">
+                  <div class="mpp-fill" id="mobileRentProgressBar" style="width: 0%;"></div>
+                </div>
+                <span class="mpp-pct" id="mobileRentProgressPct">0% คุ้มแล้ว</span>
+              </div>
+            </div>
+
+            <!-- 4-Column Quick Actions Row -->
+            <div class="mobile-actions-section">
+              <div class="mobile-actions-header">
+                <span class="mobile-actions-title">เมนูด่วน</span>
+                <button type="button" class="mobile-actions-more" onclick="document.getElementById('mobileMenuBtn')?.click()">ทั้งหมด</button>
+              </div>
+              <div class="mobile-quick-actions-grid">
+                <button type="button" class="mobile-qa-tile" onclick="app.switchTab('recipes')">
+                  <span class="mobile-qa-icon is-pink"><i data-lucide="beaker"></i></span>
+                  <span class="mobile-qa-label">สูตรชงน้ำ</span>
+                </button>
+                <button type="button" class="mobile-qa-tile" onclick="app.switchTab('drink-sales')">
+                  <span class="mobile-qa-icon is-purple"><i data-lucide="coffee"></i></span>
+                  <span class="mobile-qa-label">น้ำชง</span>
+                </button>
+                <button type="button" class="mobile-qa-tile" onclick="app.switchTab('pack-sell')">
+                  <span class="mobile-qa-icon is-sky"><i data-lucide="package"></i></span>
+                  <span class="mobile-qa-label">แพ็คขาย</span>
+                </button>
+                <button type="button" class="mobile-qa-tile" onclick="app.switchTab('calendar')">
+                  <span class="mobile-qa-icon is-amber"><i data-lucide="calendar-days"></i></span>
+                  <span class="mobile-qa-label">ปฏิทิน</span>
+                </button>
+              </div>
+            </div>
+          </div>
 
           <!-- Hero + Period Grid (1-Column Layout) -->
           <div class="dash-hero-period-grid mb-3">
@@ -1414,10 +1490,16 @@
                     onclick="event.stopPropagation();app.setStockProfitDateToToday()">วันนี้</button>
                 </div>
                 <div id="stockProfitRangeWrap" class="stk-tool-group" style="display:none;">
-                  <input type="date" id="stockProfitStartDate" class="stk-tool-date"
+                  <button type="button" id="stockProfitRangeTriggerBtn" class="stk-tool-btn stk-range-trigger-btn"
+                    onclick="event.stopPropagation(); window.openStockProfitRangeCalendar && window.openStockProfitRangeCalendar(this)"
+                    title="คลิกเลือกช่วงวันที่บนปฏิทิน">
+                    <i data-lucide="calendar" style="width:13px;height:13px;"></i>
+                    <span id="stockProfitRangeTriggerText">เลือกช่วงวันที่</span>
+                  </button>
+                  <input type="date" id="stockProfitStartDate" class="stk-tool-date" style="display:none;"
                     onclick="event.stopPropagation()" onchange="app.onStockProfitRangeChange()" title="วันที่เริ่มต้น">
-                  <span class="stk-range-sep" onclick="event.stopPropagation()">ถึง</span>
-                  <input type="date" id="stockProfitEndDate" class="stk-tool-date"
+                  <span class="stk-range-sep" style="display:none;" onclick="event.stopPropagation()">ถึง</span>
+                  <input type="date" id="stockProfitEndDate" class="stk-tool-date" style="display:none;"
                     onclick="event.stopPropagation()" onchange="app.onStockProfitRangeChange()" title="วันที่สิ้นสุด">
                 </div>
                 <button type="button" class="stk-tool-btn stk-tool-label" id="btnStockProfitRangeToggle"
@@ -2567,27 +2649,30 @@
       </section>
     </main>
 
-    <!-- Mobile Bottom Navigation (Modern Minimalist) -->
+    <!-- Mobile Bottom Navigation (Dark Navy Floating Pill Redesign) -->
     <nav class="mobile-bottom-nav" aria-label="เมนูหลักด้านล่าง">
       <button class="mobile-nav-item active" data-tab="dashboard">
         <span class="mobile-nav-icon-wrap"><i data-lucide="layout-dashboard"></i></span>
-        <span>แดชบอร์ด</span>
+        <span class="mobile-nav-label">ภาพรวม</span>
       </button>
       <button class="mobile-nav-item" data-tab="today">
         <span class="mobile-nav-icon-wrap"><i data-lucide="badge-dollar-sign"></i></span>
-        <span>ขายวันนี้</span>
+        <span class="mobile-nav-label">ขายวันนี้</span>
       </button>
       <button class="mobile-nav-item" data-tab="stock">
         <span class="mobile-nav-icon-wrap"><i data-lucide="boxes"></i></span>
-        <span>สต๊อก</span>
+        <span class="mobile-nav-label">สต๊อก</span>
       </button>
       <button class="mobile-nav-item" data-tab="stock-low">
-        <span class="mobile-nav-icon-wrap"><i data-lucide="alert-triangle"></i></span>
-        <span>เตือนซื้อ</span>
+        <span class="mobile-nav-icon-wrap">
+          <i data-lucide="alert-triangle"></i>
+          <span class="mobile-nav-dot" id="mobileNavLowDot" style="display:none;"></span>
+        </span>
+        <span class="mobile-nav-label">เตือนซื้อ</span>
       </button>
       <button class="mobile-nav-item" data-tab="drink-sales">
         <span class="mobile-nav-icon-wrap"><i data-lucide="coffee"></i></span>
-        <span>คำนวณการขายน้ำชง</span>
+        <span class="mobile-nav-label">น้ำชง</span>
       </button>
     </nav>
   </div>
@@ -4162,6 +4247,7 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <script src="app.js"></script>
+  <script src="mobile-ui.js"></script>
 </body>
 
 </html>
