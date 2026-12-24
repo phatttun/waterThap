@@ -10024,6 +10024,124 @@ class WaterFlowApp {
   // Stock Management & Real-time Sync Methods
   // ==========================================
 
+  // ==========================================
+  // FIFO Lot Helpers (สต๊อกแยกตามล็อต เก่าออกก่อน)
+  // ==========================================
+
+  ensureStockLots(item) {
+    if (!item) return [];
+    if (!Array.isArray(item.lots)) {
+      item.lots = [];
+      const qty = parseFloat((Number(item.qty) || 0).toFixed(4));
+      if (qty > 1e-6) {
+        item.lots.push({
+          id: 'lot_init_' + (item.id || Date.now()),
+          qty,
+          unitCost: parseFloat((Number(item.unitCost) || 0).toFixed(4)),
+          date: item.date || this.formatDate(new Date()),
+          expenseId: null,
+          supplier: item.supplier || '',
+          note: 'สต๊อกยกมา'
+        });
+      }
+    }
+
+    item.lots = item.lots
+      .filter(l => l && (Number(l.qty) || 0) > 1e-6)
+      .map(l => ({
+        ...l,
+        qty: parseFloat((Number(l.qty) || 0).toFixed(4)),
+        unitCost: parseFloat((Number(l.unitCost) || 0).toFixed(4))
+      }));
+
+    item.qty = parseFloat(item.lots.reduce((sum, l) => sum + l.qty, 0).toFixed(4));
+    if (item.lots.length > 0) {
+      item.unitCost = item.lots[0].unitCost;
+    }
+    return item.lots;
+  }
+
+  getStockItemTotalValue(item) {
+    if (!item) return 0;
+    if (Array.isArray(item.lots) && item.lots.length > 0) {
+      return item.lots.reduce((sum, l) => sum + ((Number(l.qty) || 0) * (Number(l.unitCost) || 0)), 0);
+    }
+    const qty = Number(item.qty) || 0;
+    return qty > 0 ? qty * (Number(item.unitCost) || 0) : 0;
+  }
+
+  addStockLot(item, qty, unitCost, meta = {}) {
+    if (!item) return null;
+    const addQty = parseFloat((Number(qty) || 0).toFixed(4));
+    if (addQty <= 1e-6) return null;
+
+    this.ensureStockLots(item);
+    const cost = parseFloat((Number(unitCost) || 0).toFixed(4));
+    const newLot = {
+      id: 'lot_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
+      qty: addQty,
+      unitCost: cost,
+      date: meta.date || this.formatDate(new Date()),
+      expenseId: meta.expenseId || null,
+      supplier: meta.supplier !== undefined ? meta.supplier : (item.supplier || ''),
+      note: meta.note || ''
+    };
+    item.lots.push(newLot);
+    this.ensureStockLots(item);
+    return newLot;
+  }
+
+  deductStockFIFO(item, qtyToDeduct) {
+    if (!item) return { totalDeducted: 0, totalCost: 0, avgUnitCost: 0, consumedLots: [] };
+    this.ensureStockLots(item);
+
+    let remaining = parseFloat((Number(qtyToDeduct) || 0).toFixed(4));
+    let totalDeducted = 0;
+    let totalCost = 0;
+    let lastConsumedUnitCost = Number(item.unitCost) || 0;
+    const consumedLots = [];
+
+    for (let i = 0; i < item.lots.length && remaining > 1e-6; i++) {
+      const lot = item.lots[i];
+      const avail = Number(lot.qty) || 0;
+      if (avail <= 1e-6) continue;
+
+      const take = Math.min(avail, remaining);
+      const lotCost = Number(lot.unitCost) || 0;
+      lot.qty = parseFloat((avail - take).toFixed(4));
+      remaining = parseFloat((remaining - take).toFixed(4));
+      totalDeducted = parseFloat((totalDeducted + take).toFixed(4));
+      totalCost += take * lotCost;
+      lastConsumedUnitCost = lotCost;
+
+      consumedLots.push({
+        lotId: lot.id,
+        qty: parseFloat(take.toFixed(4)),
+        unitCost: lotCost,
+        date: lot.date || '',
+        expenseId: lot.expenseId || null,
+        supplier: lot.supplier || '',
+        note: lot.note || ''
+      });
+    }
+
+    // ล็อตเก่าที่หมดแล้วให้หายไป (ลบออก)
+    item.lots = item.lots.filter(l => (Number(l.qty) || 0) > 1e-6);
+    item.qty = parseFloat(item.lots.reduce((sum, l) => sum + l.qty, 0).toFixed(4));
+    if (item.lots.length > 0) {
+      item.unitCost = item.lots[0].unitCost;
+    } else {
+      item.unitCost = lastConsumedUnitCost;
+    }
+
+    return {
+      totalDeducted,
+      totalCost: parseFloat(totalCost.toFixed(2)),
+      avgUnitCost: totalDeducted > 0 ? parseFloat((totalCost / totalDeducted).toFixed(4)) : lastConsumedUnitCost,
+      consumedLots
+    };
+  }
+
   renderStock() {
     this.getSelectedStockActionDate();
     const list = this.data.stockItems || [];
@@ -10054,7 +10172,7 @@ class WaterFlowApp {
       }
 
       if (qty > 0) {
-        totalValue += qty * (Number(item.unitCost) || 0);
+        totalValue += this.getStockItemTotalValue(item);
       }
     });
 
@@ -10167,13 +10285,15 @@ class WaterFlowApp {
     });
 
     tbody.innerHTML = sorted.map(item => {
+      this.ensureStockLots(item);
       const currentQty = Number(item.qty);
       const minQty = Number(item.minQty) || 0;
       const isNoAlert = (minQty === 0);
       const isLow = !isNoAlert && currentQty <= minQty;
       const unit = item.unit || 'หน่วย';
       const unitCost = Number(item.unitCost) || 0;
-      const itemTotalVal = currentQty * unitCost;
+      const itemTotalVal = this.getStockItemTotalValue(item);
+      const lots = Array.isArray(item.lots) ? item.lots : [];
 
       const crateBottles = Number(item.crateBottles) || 0;
       const isBulk = crateBottles > 1;
@@ -10227,6 +10347,14 @@ class WaterFlowApp {
         })()}
                   
                 </div>
+                ${lots.length > 1 ? `
+                  <div style="display:flex; flex-wrap:wrap; gap:0.25rem; margin-top:4px;">
+                    ${lots.map((lot, idx) => idx === 0
+                      ? `<span class="pill-tag" style="font-size:0.68rem; padding:0.1rem 0.45rem; background:#fef3c7; color:#b45309; border:1px solid #fde68a; font-weight:700;" title="ล็อตเก่าสุด (ตัดออกก่อน)">ล็อต 1 (ออกก่อน): ${lot.qty} ${this.escapeHtml(unit)} @ ฿${this.formatUnitCost(lot.unitCost)}</span>`
+                      : `<span class="pill-tag" style="font-size:0.68rem; padding:0.1rem 0.45rem; background:#f1f5f9; color:#475569; border:1px solid #e2e8f0;" title="ล็อตรับเข้าถัดไป">ล็อต ${idx + 1}: ${lot.qty} ${this.escapeHtml(unit)} @ ฿${this.formatUnitCost(lot.unitCost)}</span>`
+                    ).join('')}
+                  </div>
+                ` : ''}
               </div>
             </div>
           </td>
@@ -10258,6 +10386,7 @@ class WaterFlowApp {
           
           <td>
             <div class="font-bold text-main" style="font-size:0.9rem;">${this.formatCurrency(unitCost)}</div>
+            ${lots.length > 1 ? `<div class="text-xs text-muted" style="font-size:0.68rem;">ล็อตเก่าสุด (${lots.length} ล็อต)</div>` : ''}
           </td>
           <td>
             <div class="font-bold ${isLow ? 'text-danger' : 'text-primary'}" style="font-size:1rem;">${this.formatCurrency(itemTotalVal)}</div>
@@ -10286,7 +10415,7 @@ class WaterFlowApp {
     const stockItems = this.data.stockItems || [];
     const sumCurrentStockByCat = (cat) => stockItems
       .filter(item => item && item.category === cat && (Number(item.qty) || 0) > 0)
-      .reduce((sum, item) => sum + ((Number(item.qty) || 0) * (Number(item.unitCost) || 0)), 0);
+      .reduce((sum, item) => sum + this.getStockItemTotalValue(item), 0);
 
     const catIng = sumCurrentStockByCat('INGREDIENT');
     const catPack = sumCurrentStockByCat('PACKAGING');
@@ -10425,6 +10554,8 @@ class WaterFlowApp {
       unitCost: extra.unitCost !== undefined ? extra.unitCost : null,
       isStockSale: Boolean(extra.isStockSale),
       expenseId: extra.expenseId || null,
+      lotId: extra.lotId || null,
+      consumedLots: Array.isArray(extra.consumedLots) ? extra.consumedLots : null,
       prevUnitCost: extra.prevUnitCost !== undefined ? extra.prevUnitCost : null,
       isReversal: Boolean(extra.isReversal)
     };
@@ -10469,16 +10600,15 @@ class WaterFlowApp {
     const item = (this.data.stockItems || []).find(x => x.id === itemId);
     if (!item) return;
 
+    this.ensureStockLots(item);
     const actionDateStr = this.getSelectedStockActionDate();
 
     let parsed = parseFloat(val);
     if (isNaN(parsed) || parsed < 0) parsed = 0;
 
     const oldQty = Number(item.qty) || 0;
-    if (oldQty === parsed) return;
-
-    const diff = parsed - oldQty;
-    item.qty = parsed;
+    const diff = parseFloat((parsed - oldQty).toFixed(4));
+    if (Math.abs(diff) <= 1e-6) return;
 
     const actionType = diff > 0 ? 'RESTOCK' : 'USE';
     const lowerName = (item.name || '').toLowerCase();
@@ -10494,106 +10624,137 @@ class WaterFlowApp {
     const isSellable = !isPackaging && !isIngredient && !isOther && !isUsedInPackSell &&
       (item.category === 'FRIDGE_DRINK' || item.category === 'PACK_SELL' || item.category === 'STOCK');
     const useQty = Math.abs(diff);
-    const unitCost = Number(item.unitCost) || 0;
+    let unitCost = Number(item.unitCost) || 0;
     let sellPrice = Number(item.sellingPrice) || 0;
     let saleProfitRecorded = null;
 
-    if (diff < 0 && isSellable) {
-      // คำนวณราคาขายอัตโนมัติทันทีหากยังไม่ได้ตั้งราคา โดยไม่เด้ง alert ใดๆ รบกวนผู้ใช้
-      if (sellPrice <= 0 && unitCost > 0) {
-        sellPrice = Math.round(unitCost * 1.3);
-        item.sellingPrice = sellPrice;
-      }
-
+    if (diff < 0) {
+      const fifoRes = this.deductStockFIFO(item, useQty);
+      const totalCost = fifoRes.totalCost;
+      unitCost = fifoRes.avgUnitCost;
+      const actualNewQty = item.qty;
       const isBulk = (Number(item.crateBottles) > 1);
       const crateBottles = Number(item.crateBottles) || 1;
       const rawUnit = item.rawUnit || 'ลัง';
       const crateSub = isBulk ? ` (~${(useQty / crateBottles).toFixed(2).replace(/\.?0+$/, '')} ${rawUnit})` : '';
 
-      if (sellPrice > 0) {
-        const totalRevenue = parseFloat((useQty * sellPrice).toFixed(2));
-        const totalCost = parseFloat((useQty * unitCost).toFixed(2));
-        const totalProfit = parseFloat((totalRevenue - totalCost).toFixed(2));
-        const profitStr = totalProfit >= 0 ? `+฿${totalProfit.toFixed(2)}` : `-฿${Math.abs(totalProfit).toFixed(2)}`;
-        const logNote = `เบิกขาย ${useQty} ${item.unit || 'หน่วย'}${crateSub} (@฿${sellPrice.toFixed(2)} ทุน ฿${this.formatUnitCost(unitCost)}) กำไร ${profitStr} [ปรับสต๊อกเป็น ${parsed}]`;
-
-        this.logStockAction(item.name, 'USE', diff, parsed, item.unit || '', logNote, {
-          itemId: item.id,
-          date: actionDateStr,
-          profit: totalProfit,
-          revenue: totalRevenue,
-          cost: totalCost,
-          sellingPrice: sellPrice,
-          unitCost: unitCost,
-          isStockSale: true,
-          category: item.category || 'STOCK'
-        });
-
-        // บันทึกเข้า Daily Sales (ยอดขายประจำวัน) อัตโนมัติทันที ตามวันที่ที่เลือกบันทึกสต๊อก
-        if (!Array.isArray(this.data.dailySales)) this.data.dailySales = [];
-        const existingIndex = this.data.dailySales.findIndex(d => d.date === actionDateStr);
-        const saleDesc = `ขาย ${item.name} x${useQty} ${item.unit || 'หน่วย'} (กำไร ${profitStr})`;
-        if (existingIndex !== -1) {
-          const ex = this.data.dailySales[existingIndex];
-          ex.revenue = parseFloat(((Number(ex.revenue) || 0) + totalRevenue).toFixed(2));
-          ex.cost = parseFloat(((Number(ex.cost) || 0) + totalCost).toFixed(2));
-          ex.materialCost = parseFloat(((Number(ex.materialCost) || 0) + totalCost).toFixed(2));
-          ex.profit = parseFloat(((Number(ex.profit) || 0) + totalProfit).toFixed(2));
-          ex.note = ex.note ? `${ex.note}, ${saleDesc}` : saleDesc;
-        } else {
-          const costInfo = this.getSystemCostForDate(actionDateStr, totalRevenue);
-          const dailyRent = costInfo.dailyRent || 0;
-          const newRecord = {
-            id: 'd_' + Date.now(),
-            date: actionDateStr,
-            revenue: totalRevenue,
-            cost: parseFloat((totalCost + dailyRent).toFixed(2)),
-            materialCost: totalCost,
-            dailyRent: dailyRent,
-            profit: parseFloat((totalRevenue - totalCost - dailyRent).toFixed(2)),
-            note: saleDesc
-          };
-          this.data.dailySales.unshift(newRecord);
+      if (isSellable) {
+        // คำนวณราคาขายอัตโนมัติทันทีหากยังไม่ได้ตั้งราคา โดยไม่เด้ง alert ใดๆ รบกวนผู้ใช้
+        if (sellPrice <= 0 && unitCost > 0) {
+          sellPrice = Math.round(unitCost * 1.3);
+          item.sellingPrice = sellPrice;
         }
 
-        saleProfitRecorded = totalProfit;
+        if (sellPrice > 0) {
+          const totalRevenue = parseFloat((useQty * sellPrice).toFixed(2));
+          const totalProfit = parseFloat((totalRevenue - totalCost).toFixed(2));
+          const profitStr = totalProfit >= 0 ? `+฿${totalProfit.toFixed(2)}` : `-฿${Math.abs(totalProfit).toFixed(2)}`;
+          const logNote = `เบิกขาย ${useQty} ${item.unit || 'หน่วย'}${crateSub} (@฿${sellPrice.toFixed(2)} ทุน FIFO ฿${this.formatUnitCost(unitCost)}) กำไร ${profitStr} [ปรับสต๊อกเป็น ${actualNewQty}]`;
+
+          this.logStockAction(item.name, 'USE', diff, actualNewQty, item.unit || '', logNote, {
+            itemId: item.id,
+            date: actionDateStr,
+            profit: totalProfit,
+            revenue: totalRevenue,
+            cost: totalCost,
+            sellingPrice: sellPrice,
+            unitCost: unitCost,
+            consumedLots: fifoRes.consumedLots,
+            isStockSale: true,
+            category: item.category || 'STOCK'
+          });
+
+          // บันทึกเข้า Daily Sales (ยอดขายประจำวัน) อัตโนมัติทันที ตามวันที่ที่เลือกบันทึกสต๊อก
+          if (!Array.isArray(this.data.dailySales)) this.data.dailySales = [];
+          const existingIndex = this.data.dailySales.findIndex(d => d.date === actionDateStr);
+          const saleDesc = `ขาย ${item.name} x${useQty} ${item.unit || 'หน่วย'} (กำไร ${profitStr})`;
+          if (existingIndex !== -1) {
+            const ex = this.data.dailySales[existingIndex];
+            ex.revenue = parseFloat(((Number(ex.revenue) || 0) + totalRevenue).toFixed(2));
+            ex.cost = parseFloat(((Number(ex.cost) || 0) + totalCost).toFixed(2));
+            ex.materialCost = parseFloat(((Number(ex.materialCost) || 0) + totalCost).toFixed(2));
+            ex.profit = parseFloat(((Number(ex.profit) || 0) + totalProfit).toFixed(2));
+            ex.note = ex.note ? `${ex.note}, ${saleDesc}` : saleDesc;
+          } else {
+            const costInfo = this.getSystemCostForDate(actionDateStr, totalRevenue);
+            const dailyRent = costInfo.dailyRent || 0;
+            const newRecord = {
+              id: 'd_' + Date.now(),
+              date: actionDateStr,
+              revenue: totalRevenue,
+              cost: parseFloat((totalCost + dailyRent).toFixed(2)),
+              materialCost: totalCost,
+              dailyRent: dailyRent,
+              profit: parseFloat((totalRevenue - totalCost - dailyRent).toFixed(2)),
+              note: saleDesc
+            };
+            this.data.dailySales.unshift(newRecord);
+          }
+
+          saleProfitRecorded = totalProfit;
+        } else {
+          this.logStockAction(item.name, 'USE', diff, actualNewQty, item.unit || '', `พิมพ์ปรับจำนวนจาก ${oldQty} เป็น ${actualNewQty}${crateSub}`, {
+            itemId: item.id,
+            date: actionDateStr,
+            consumedLots: fifoRes.consumedLots
+          });
+        }
       } else {
-        this.logStockAction(item.name, 'USE', diff, parsed, item.unit || '', `พิมพ์ปรับจำนวนจาก ${oldQty} เป็น ${parsed}${crateSub}`, { itemId: item.id, date: actionDateStr });
+        this.logStockAction(item.name, 'USE', diff, actualNewQty, item.unit || '', `พิมพ์ปรับจำนวนจาก ${oldQty} เป็น ${actualNewQty} ${item.unit || ''}${crateSub}`, {
+          itemId: item.id,
+          date: actionDateStr,
+          consumedLots: fifoRes.consumedLots
+        });
       }
     } else {
+      const lotCost = item.lots.length > 0 ? item.lots[item.lots.length - 1].unitCost : (Number(item.unitCost) || 0);
+      let newExpId = null;
       const isBulk = (Number(item.crateBottles) > 1);
       const crateBottles = Number(item.crateBottles) || 1;
       const rawUnit = item.rawUnit || 'ลัง';
-      const crateSub = isBulk ? ` (~${(parsed / crateBottles).toFixed(2).replace(/\.?0+$/, '')} ${rawUnit})` : '';
-      this.logStockAction(item.name, actionType, diff, parsed, item.unit || '', `พิมพ์ปรับจำนวนจาก ${oldQty} เป็น ${parsed} ${item.unit || ''}${crateSub}`, { itemId: item.id, date: actionDateStr });
+
+      // ถ้าพิมพ์เพิ่มจำนวน (diff > 0) ให้สร้างบิลรายจ่ายตามวันที่บันทึกสต๊อกอัตโนมัติ (จำนวนที่เพิ่ม × ต้นทุนต่อหน่วย)
+      if (lotCost > 0) {
+        if (!Array.isArray(this.data.expenses)) this.data.expenses = [];
+        const expenseAmount = parseFloat((diff * lotCost).toFixed(2));
+        const newExp = {
+          id: 'e_' + Date.now() + Math.random().toString(36).substring(2, 5),
+          date: actionDateStr,
+          title: item.name,
+          category: item.category || 'INGREDIENT',
+          amount: expenseAmount,
+          qtyDesc: isBulk
+            ? `${diff} ${item.unit || 'หน่วย'} (~${(diff / crateBottles).toFixed(2).replace(/\.?0+$/, '')} ${rawUnit}) @ ฿${lotCost}/${item.unit || 'หน่วย'}`
+            : `${diff} ${item.unit || 'หน่วย'} (ราคา ฿${lotCost}/${item.unit || 'หน่วย'})`,
+          packSize: isBulk ? parseFloat((diff / crateBottles).toFixed(2)) : diff,
+          packUnit: isBulk ? rawUnit : (item.unit || 'หน่วย'),
+          crateBottles: isBulk ? crateBottles : null,
+          minQty: item.minQty,
+          supplier: item.supplier || '',
+          note: `พิมพ์เติมสต๊อก (+${diff} ${item.unit || ''}): ลงรายจ่ายอัตโนมัติ`,
+          stockItemId: item.id
+        };
+        this.data.expenses.unshift(newExp);
+        newExpId = newExp.id;
+      }
+
+      const addedLot = this.addStockLot(item, diff, lotCost, {
+        date: actionDateStr,
+        expenseId: newExpId,
+        note: 'พิมพ์ปรับเพิ่มจำนวน'
+      });
+
+      const crateSub = isBulk ? ` (~${(item.qty / crateBottles).toFixed(2).replace(/\.?0+$/, '')} ${rawUnit})` : '';
+      this.logStockAction(item.name, actionType, diff, item.qty, item.unit || '', `พิมพ์ปรับจำนวนจาก ${oldQty} เป็น ${item.qty} ${item.unit || ''}${crateSub}`, {
+        itemId: item.id,
+        date: actionDateStr,
+        expenseId: newExpId,
+        lotId: addedLot ? addedLot.id : null
+      });
     }
 
-    // ถ้าพิมพ์เพิ่มจำนวน (diff > 0) ให้สร้างบิลรายจ่ายตามวันที่บันทึกสต๊อกอัตโนมัติ (จำนวนที่เพิ่ม × ต้นทุนต่อหน่วย)
-    if (diff > 0 && (Number(item.unitCost) || 0) > 0) {
-      if (!Array.isArray(this.data.expenses)) this.data.expenses = [];
-      const expenseAmount = parseFloat((diff * item.unitCost).toFixed(2));
-      const isBulk = (Number(item.crateBottles) > 1);
-      const crateBottles = Number(item.crateBottles) || 1;
-      const rawUnit = item.rawUnit || 'ลัง';
-      const newExp = {
-        id: 'e_' + Date.now() + Math.random().toString(36).substring(2, 5),
-        date: actionDateStr,
-        title: item.name,
-        category: item.category || 'INGREDIENT',
-        amount: expenseAmount,
-        qtyDesc: isBulk
-          ? `${diff} ${item.unit || 'หน่วย'} (~${(diff / crateBottles).toFixed(2).replace(/\.?0+$/, '')} ${rawUnit}) @ ฿${item.unitCost}/${item.unit || 'หน่วย'}`
-          : `${diff} ${item.unit || 'หน่วย'} (ราคา ฿${item.unitCost}/${item.unit || 'หน่วย'})`,
-        packSize: isBulk ? parseFloat((diff / crateBottles).toFixed(2)) : diff,
-        packUnit: isBulk ? rawUnit : (item.unit || 'หน่วย'),
-        crateBottles: isBulk ? crateBottles : null,
-        minQty: item.minQty,
-        supplier: item.supplier || '',
-        note: `พิมพ์เติมสต๊อก (+${diff} ${item.unit || ''}): ลงรายจ่ายอัตโนมัติ`,
-        stockItemId: item.id
-      };
-      this.data.expenses.unshift(newExp);
-    }
+    parsed = item.qty;
+    const addedLotCost = diff > 0 ? (item.lots.length > 0 ? item.lots[item.lots.length - 1].unitCost : (Number(item.unitCost) || 0)) : 0;
 
     this.saveData();
     this.renderStock();
@@ -10612,8 +10773,8 @@ class WaterFlowApp {
       this.renderCalendar();
     }, 150);
 
-    if (diff > 0 && (Number(item.unitCost) || 0) > 0) {
-      const expVal = (diff * item.unitCost).toFixed(2);
+    if (diff > 0 && addedLotCost > 0) {
+      const expVal = (diff * addedLotCost).toFixed(2);
       this.showToast(`ปรับยอด "${item.name}" เป็น ${parsed} ${item.unit || ''} (ลงต้นทุนรายจ่ายเดือนนี้ ฿${this.formatCurrency(expVal)} อัตโนมัติ)`, 'success');
     } else if (saleProfitRecorded !== null) {
       this.showToast(`✅ เบิกขาย "${item.name}" ${useQty} ${item.unit || 'หน่วย'} สำเร็จ! ได้กำไร ${saleProfitRecorded >= 0 ? '+' : ''}${this.formatCurrency(saleProfitRecorded)} (คงเหลือ ${parsed})`, 'success');
@@ -10640,11 +10801,12 @@ class WaterFlowApp {
     this.setExactStockQty(itemId, newQty);
   }
 
-  // เปิดหน้าต่างเติมของเข้าร้าน & คำนวณต้นทุนเฉลี่ยถ่วงน้ำหนัก (Moving Average Cost)
+  // เปิดหน้าต่างเติมของเข้าร้าน & เพิ่มเป็นล็อตใหม่ (FIFO ใช้ล็อตเก่าก่อน)
   openQuickRestockModal(itemId, defaultAddQty = 1) {
     const item = (this.data.stockItems || []).find(x => x.id === itemId);
     if (!item) return;
 
+    this.ensureStockLots(item);
     const modal = document.getElementById('quickRestockModal');
     const form = document.getElementById('quickRestockForm');
     if (!modal || !form) return;
@@ -10660,8 +10822,8 @@ class WaterFlowApp {
     document.getElementById('quickRestockItemId').value = item.id;
     document.getElementById('quickRestockModalTitle').textContent = `เติมสต๊อก: ${item.name}`;
     document.getElementById('quickRestockItemSub').textContent = isBulk
-      ? `หมวด: ${item.category || 'ทั่วไป'} | บรรจุ ${crateBottles} ${unit}/${rawUnit} | คำนวณต้นทุนเฉลี่ย & ลงรายจ่ายอัตโนมัติ`
-      : `หมวด: ${item.category || 'ทั่วไป'} | คำนวณต้นทุนเฉลี่ยถ่วงน้ำหนัก & ลงรายจ่ายอัตโนมัติ`;
+      ? `หมวด: ${item.category || 'ทั่วไป'} | บรรจุ ${crateBottles} ${unit}/${rawUnit} | เพิ่มเป็นล็อตใหม่ (FIFO ใช้ล็อตเก่าก่อน)`
+      : `หมวด: ${item.category || 'ทั่วไป'} | เพิ่มเป็นล็อตใหม่ (FIFO ใช้ล็อตเก่าก่อน) & ลงรายจ่ายอัตโนมัติ`;
 
     document.getElementById('quickRestockCurrentQtyLabel').textContent = isBulk
       ? `${currentQty} ${unit} (~${(currentQty / crateBottles).toFixed(2).replace(/\.?0+$/, '')} ${rawUnit})`
@@ -10707,15 +10869,10 @@ class WaterFlowApp {
       const totalQty = currentQty + addQty;
       const unitCostThisRound = addQty > 0 ? (expenseAmount / addQty) : 0;
 
-      let rawWeightedAvg = currentUnitCost;
-      if (totalQty > 0) {
-        rawWeightedAvg = ((currentQty * currentUnitCost) + expenseAmount) / totalQty;
-      }
-
-      const rawDiff = rawWeightedAvg - currentUnitCost;
+      const rawDiff = unitCostThisRound - currentUnitCost;
       const dispDiff = Math.abs(rawDiff) < 0.0001 ? 0 : rawDiff;
-      const displayNewAvg = this.formatUnitCost(rawWeightedAvg);
-      const displayOldAvg = this.formatUnitCost(currentUnitCost);
+      const displayLotCost = this.formatUnitCost(unitCostThisRound);
+      const displayOldCost = this.formatUnitCost(currentUnitCost);
 
       const expensePreviewEl = document.getElementById('quickRestockTotalExpensePreview');
       const totalQtyPreviewEl = document.getElementById('quickRestockTotalQtyPreview');
@@ -10732,26 +10889,26 @@ class WaterFlowApp {
       }
 
       if (avgEl) {
-        avgEl.textContent = `฿${displayNewAvg} / ${unit}`;
+        avgEl.textContent = `฿${displayLotCost} / ${unit}`;
         if (dispDiff > 0) {
-          avgEl.style.color = '#ef4444'; // ราคาเฉลี่ยแพงขึ้นชัดเจน
+          avgEl.style.color = '#ef4444';
         } else if (dispDiff < 0) {
-          avgEl.style.color = '#10b981'; // ราคาเฉลี่ยถูกลงชัดเจน
+          avgEl.style.color = '#10b981';
         } else {
           avgEl.style.color = 'var(--text-main)';
         }
       }
 
       if (diffEl) {
-        const unitCostText = addQty > 0 ? ` (รอบนี้ ฿${this.formatUnitCost(unitCostThisRound)}/${unit})` : '';
+        const fifoHint = currentQty > 0 ? ` • FIFO: ใช้ล็อตเดิม (${currentQty} ${unit}) หมดก่อน` : '';
         if (dispDiff > 0) {
-          diffEl.textContent = `🔺 แพงขึ้น +฿${this.formatUnitCost(dispDiff)} จากทุนเดิม (฿${displayOldAvg})${unitCostText}`;
+          diffEl.textContent = `🔺 ล็อตนี้แพงขึ้น +฿${this.formatUnitCost(dispDiff)} จากล็อตเดิม (฿${displayOldCost})${fifoHint}`;
           diffEl.style.color = '#ef4444';
         } else if (dispDiff < 0) {
-          diffEl.textContent = `🔻 ถูกลง -฿${this.formatUnitCost(Math.abs(dispDiff))} จากทุนเดิม (฿${displayOldAvg})${unitCostText}`;
+          diffEl.textContent = `🔻 ล็อตนี้ถูกลง -฿${this.formatUnitCost(Math.abs(dispDiff))} จากล็อตเดิม (฿${displayOldCost})${fifoHint}`;
           diffEl.style.color = '#10b981';
         } else {
-          diffEl.textContent = `⚖️ เท่ากับทุนเดิม (฿${displayOldAvg})${unitCostText}`;
+          diffEl.textContent = `⚖️ เท่ากับล็อตเดิม (฿${displayOldCost})${fifoHint}`;
           diffEl.style.color = 'var(--text-muted)';
         }
       }
@@ -10771,11 +10928,13 @@ class WaterFlowApp {
     }, 150);
   }
 
-  // ยืนยันการเติมของ & บันทึกค่าใช้จ่าย & ปรับต้นทุนเฉลี่ย
+  // ยืนยันการเติมของ & บันทึกค่าใช้จ่าย & เพิ่มเป็นล็อตใหม่ (FIFO)
   handleQuickRestockSubmit() {
     const itemId = document.getElementById('quickRestockItemId')?.value;
     const item = (this.data.stockItems || []).find(x => x.id === itemId);
     if (!item) return;
+
+    this.ensureStockLots(item);
 
     const addQty = parseFloat(document.getElementById('quickRestockAddQty')?.value) || 0;
     const totalExpense = parseFloat(document.getElementById('quickRestockNewPrice')?.value) || 0;
@@ -10791,26 +10950,10 @@ class WaterFlowApp {
       return;
     }
 
-    const currentQty = Number(item.qty) || 0;
     const currentUnitCost = Number(item.unitCost) || 0;
-    const totalQty = currentQty + addQty;
-    const unitPriceThisRound = addQty > 0 ? (totalExpense / addQty) : 0;
+    const unitPriceThisRound = addQty > 0 ? parseFloat((totalExpense / addQty).toFixed(4)) : 0;
 
-    // คำนวณต้นทุนเฉลี่ยถ่วงน้ำหนัก (Moving Average Cost)
-    let newAvgCost = currentUnitCost;
-    if (totalQty > 0) {
-      const sumValue = (currentQty * currentUnitCost) + totalExpense;
-      newAvgCost = parseFloat((sumValue / totalQty).toFixed(4));
-    }
-
-    // 1. อัปเดตสต๊อกสินค้า
-    item.qty = totalQty;
-    item.unitCost = newAvgCost;
-    if (supplier) item.supplier = supplier;
-    item.netWeight = netWeight;
-    item.netUnit = netUnit;
-
-    // 2. สร้างบิลรายจ่ายลงในเดือนนั้นอัตโนมัติ (Expenses)
+    // 1. สร้างบิลรายจ่ายลงในเดือนนั้นอัตโนมัติ (Expenses)
     if (!Array.isArray(this.data.expenses)) {
       this.data.expenses = [];
     }
@@ -10827,7 +10970,7 @@ class WaterFlowApp {
       amount: totalExpense,
       qtyDesc: isBulk
         ? `${addQty} ${item.unit || 'หน่วย'} (~${(addQty / crateBottles).toFixed(2).replace(/\.?0+$/, '')} ${rawUnit}) @ ฿${this.formatUnitCost(unitPriceThisRound)}/${item.unit || 'หน่วย'}`
-        : `${addQty} ${item.unit || 'หน่วย'} (รวม ฿${totalExpense} เฉลี่ย ฿${this.formatUnitCost(unitPriceThisRound)}/${item.unit || 'หน่วย'})`,
+        : `${addQty} ${item.unit || 'หน่วย'} (รวม ฿${totalExpense} ต้นทุน ฿${this.formatUnitCost(unitPriceThisRound)}/${item.unit || 'หน่วย'})`,
       packSize: isBulk ? parseFloat((addQty / crateBottles).toFixed(2)) : addQty,
       packUnit: isBulk ? rawUnit : (item.unit || 'หน่วย'),
       netWeight: netWeight,
@@ -10836,21 +10979,34 @@ class WaterFlowApp {
       minQty: item.minQty,
       supplier: supplier,
       note: customNote
-        ? `${customNote} (เติมสต๊อกด่วน: ทุนเดิม ฿${this.formatUnitCost(currentUnitCost)} → ทุนเฉลี่ยใหม่ ฿${this.formatUnitCost(newAvgCost)}/${item.unit || 'หน่วย'})`
-        : `เติมสต๊อกด่วน: ทุนเดิม ฿${this.formatUnitCost(currentUnitCost)} → ทุนเฉลี่ยใหม่ ฿${this.formatUnitCost(newAvgCost)}/${item.unit || 'หน่วย'}`,
+        ? `${customNote} (เติมสต๊อกล็อตใหม่: ฿${this.formatUnitCost(unitPriceThisRound)}/${item.unit || 'หน่วย'} | FIFO ใช้ล็อตเก่าก่อน)`
+        : `เติมสต๊อกล็อตใหม่: ฿${this.formatUnitCost(unitPriceThisRound)}/${item.unit || 'หน่วย'} (FIFO ใช้ล็อตเก่าก่อน)`,
       stockItemId: item.id
     };
     this.data.expenses.unshift(newExpense);
+
+    // 2. เพิ่มล็อตใหม่เข้าสต๊อกสินค้า (ไม่หารเฉลี่ย)
+    const addedLot = this.addStockLot(item, addQty, unitPriceThisRound, {
+      date: purchaseDate,
+      expenseId: newExpense.id,
+      supplier,
+      note: customNote
+    });
+    const totalQty = item.qty;
+    if (supplier) item.supplier = supplier;
+    item.netWeight = netWeight;
+    item.netUnit = netUnit;
 
     // 3. บันทึก Stock Log
     const crateSub = isBulk ? ` (~${(addQty / crateBottles).toFixed(2).replace(/\.?0+$/, '')} ${rawUnit})` : '';
     const supTag = supplier ? ` [ซื้อจาก: ${supplier}]` : '';
     const noteTag = customNote ? ` [หมายเหตุ: ${customNote}]` : '';
-    const logNote = `ซื้อเพิ่ม +${addQty} ${item.unit || ''}${crateSub} (ราคารวม ฿${totalExpense} เฉลี่ย ฿${this.formatUnitCost(unitPriceThisRound)}/${item.unit || ''}) บันทึกรายจ่าย ฿${totalExpense} ทุนเฉลี่ยปรับเป็น ฿${this.formatUnitCost(newAvgCost)}${supTag}${noteTag}`;
+    const logNote = `ซื้อเพิ่มล็อตใหม่ +${addQty} ${item.unit || ''}${crateSub} (ราคารวม ฿${totalExpense} ต้นทุนล็อตนี้ ฿${this.formatUnitCost(unitPriceThisRound)}/${item.unit || ''}) บันทึกรายจ่าย ฿${totalExpense}${supTag}${noteTag}`;
     this.logStockAction(item.name, 'RESTOCK', addQty, totalQty, item.unit || '', logNote, {
       itemId: item.id,
       date: purchaseDate,
       expenseId: newExpense.id,
+      lotId: addedLot ? addedLot.id : null,
       prevUnitCost: currentUnitCost
     });
 
@@ -10866,7 +11022,7 @@ class WaterFlowApp {
     this.calculatePricing();
     this.renderDashboard();
 
-    this.showToast(`เติมสต๊อก ${item.name} +${addQty} สำเร็จ! บันทึกรายจ่าย ฿${this.formatCurrency(totalExpense)} และปรับต้นทุนเฉลี่ยเป็น ฿${newAvgCost} เรียบร้อย 🎉`, 'success');
+    this.showToast(`เติมสต๊อก ${item.name} ล็อตใหม่ +${addQty} (฿${this.formatUnitCost(unitPriceThisRound)}/${item.unit || 'หน่วย'}) และบันทึกรายจ่าย ฿${this.formatCurrency(totalExpense)} เรียบร้อย 🎉`, 'success');
   }
 
   // เปิดหน้าต่างเบิกขายสินค้าสำเร็จรูป/ลัง & คิดกำไรสุทธิ
@@ -11049,19 +11205,18 @@ class WaterFlowApp {
       return;
     }
 
-    const currentQty = Number(item.qty) || 0;
-    const currentUnitCost = Number(item.unitCost) || 0;
+    this.ensureStockLots(item);
     const unit = item.unit || 'หน่วย';
 
     // อนุญาตให้ตัดสต๊อกได้ทันทีโดยไม่ต้องเด้ง confirm บล็อกผู้ใช้
-
-    const newQty = Math.max(0, currentQty - useQty);
+    const fifoRes = this.deductStockFIFO(item, useQty);
+    const newQty = item.qty;
     const totalRevenue = parseFloat((useQty * sellPrice).toFixed(2));
-    const totalCost = parseFloat((useQty * currentUnitCost).toFixed(2));
+    const totalCost = fifoRes.totalCost;
+    const currentUnitCost = fifoRes.avgUnitCost;
     const totalProfit = parseFloat((totalRevenue - totalCost).toFixed(2));
 
     // 1. อัปเดตสต๊อกสินค้า และจำราคาขายไว้
-    item.qty = newQty;
     if (sellPrice > 0) {
       item.sellingPrice = sellPrice;
     }
@@ -11073,7 +11228,7 @@ class WaterFlowApp {
     const crateSub = isBulk ? ` (~${(useQty / crateBottles).toFixed(2).replace(/\.?0+$/, '')} ${rawUnit})` : '';
 
     const profitStr = totalProfit >= 0 ? `+฿${totalProfit.toFixed(2)}` : `-฿${Math.abs(totalProfit).toFixed(2)}`;
-    const logNote = `เบิกขาย ${useQty} ${unit}${crateSub} (@฿${sellPrice.toFixed(2)} ทุน ฿${this.formatUnitCost(currentUnitCost)}) กำไร ${profitStr}${addToDailySales ? ' [ลงยอดขายวันนี้แล้ว]' : ''}${userNote ? ' • ' + userNote : ''}`;
+    const logNote = `เบิกขาย ${useQty} ${unit}${crateSub} (@฿${sellPrice.toFixed(2)} ทุน FIFO ฿${this.formatUnitCost(currentUnitCost)}) กำไร ${profitStr}${addToDailySales ? ' [ลงยอดขายวันนี้แล้ว]' : ''}${userNote ? ' • ' + userNote : ''}`;
     this.logStockAction(item.name, 'USE', -useQty, newQty, unit, logNote, {
       itemId: item.id,
       date: saleDate,
@@ -11082,6 +11237,7 @@ class WaterFlowApp {
       cost: totalCost,
       sellingPrice: sellPrice,
       unitCost: currentUnitCost,
+      consumedLots: fifoRes.consumedLots,
       isStockSale: true,
       category: item.category || 'STOCK'
     });
@@ -11351,7 +11507,38 @@ class WaterFlowApp {
 
     let newQty = 0;
     if (item) {
-      item.qty = parseFloat(((Number(item.qty) || 0) + qtyToRestore).toFixed(2));
+      this.ensureStockLots(item);
+      if (Array.isArray(log.consumedLots) && log.consumedLots.length > 0) {
+        // คืนเข้าล็อตเดิมตามลำดับ (ล็อตเก่าอยู่หน้าสุด)
+        for (let i = log.consumedLots.length - 1; i >= 0; i--) {
+          const cl = log.consumedLots[i];
+          const existingLot = item.lots.find(l => l.id === cl.lotId);
+          if (existingLot) {
+            existingLot.qty = parseFloat((existingLot.qty + (Number(cl.qty) || 0)).toFixed(4));
+          } else {
+            item.lots.unshift({
+              id: cl.lotId || ('lot_rev_' + Date.now() + '_' + i),
+              qty: parseFloat((Number(cl.qty) || 0).toFixed(4)),
+              unitCost: parseFloat((Number(cl.unitCost) || 0).toFixed(4)),
+              date: cl.date || logDate,
+              expenseId: cl.expenseId || null,
+              supplier: cl.supplier || item.supplier || '',
+              note: cl.note || 'คืนค่าจากการเบิก'
+            });
+          }
+        }
+      } else {
+        item.lots.unshift({
+          id: 'lot_rev_' + Date.now(),
+          qty: parseFloat(qtyToRestore.toFixed(4)),
+          unitCost: parseFloat((Number(log.unitCost) || Number(item.unitCost) || 0).toFixed(4)),
+          date: logDate,
+          expenseId: null,
+          supplier: item.supplier || '',
+          note: 'คืนค่าจากการเบิก'
+        });
+      }
+      this.ensureStockLots(item);
       newQty = item.qty;
     }
 
@@ -11437,11 +11624,23 @@ class WaterFlowApp {
 
     let newQty = 0;
     if (item) {
-      item.qty = Math.max(0, parseFloat(((Number(item.qty) || 0) - qtyToRevert).toFixed(2)));
-      newQty = item.qty;
-      if (log.prevUnitCost !== undefined && log.prevUnitCost !== null && !isNaN(Number(log.prevUnitCost))) {
-        item.unitCost = Number(log.prevUnitCost);
+      this.ensureStockLots(item);
+      const targetLot = item.lots.find(l =>
+        (log.lotId && l.id === log.lotId) ||
+        (log.expenseId && l.expenseId && String(l.expenseId) === String(log.expenseId))
+      );
+      if (targetLot) {
+        const take = Math.min(targetLot.qty, qtyToRevert);
+        targetLot.qty = parseFloat((targetLot.qty - take).toFixed(4));
+        const rem = parseFloat((qtyToRevert - take).toFixed(4));
+        this.ensureStockLots(item);
+        if (rem > 1e-6) {
+          this.deductStockFIFO(item, rem);
+        }
+      } else {
+        this.deductStockFIFO(item, qtyToRevert);
       }
+      newQty = item.qty;
     }
 
     // 2. หากมีบิลรายจ่ายที่สร้างคู่กับการเติมสต๊อกด่วน ให้ลบออกด้วย
@@ -12839,10 +13038,27 @@ class WaterFlowApp {
       const idx = this.data.stockItems.findIndex(x => x.id === id);
       if (idx !== -1) {
         const oldItem = { ...this.data.stockItems[idx] };
+        this.ensureStockLots(oldItem);
         savedItem = {
           ...oldItem,
+          lots: Array.isArray(oldItem.lots) ? oldItem.lots.map(l => ({ ...l })) : [],
           id, name, category, unit, qty, minQty, unitCost, sellingPrice, supplier, note
         };
+        const oldQty = Number(oldItem.qty) || 0;
+        const diffQty = parseFloat((qty - oldQty).toFixed(4));
+        if (diffQty < -1e-6) {
+          this.deductStockFIFO(savedItem, Math.abs(diffQty));
+        } else if (diffQty > 1e-6) {
+          this.addStockLot(savedItem, diffQty, unitCost, {
+            date: this.formatDate(new Date()),
+            supplier,
+            note: 'แก้ไขจำนวนสต๊อก'
+          });
+        }
+        if (savedItem.lots.length === 1 && Math.abs((Number(oldItem.unitCost) || 0) - unitCost) > 1e-6) {
+          savedItem.lots[0].unitCost = parseFloat(unitCost.toFixed(4));
+          this.ensureStockLots(savedItem);
+        }
         this.data.stockItems[idx] = savedItem;
         this.syncStockToExpenses(savedItem, oldItem);
         this.showToast(`แก้ไขสต๊อก "${name}" และอัปเดตบันทึกต้นทุนเรียบร้อย`, 'success');
@@ -12859,7 +13075,16 @@ class WaterFlowApp {
         unitCost,
         sellingPrice,
         supplier,
-        note
+        note,
+        lots: qty > 1e-6 ? [{
+          id: 'lot_' + Date.now(),
+          qty: parseFloat(qty.toFixed(4)),
+          unitCost: parseFloat(unitCost.toFixed(4)),
+          date: this.formatDate(new Date()),
+          expenseId: null,
+          supplier,
+          note: note || 'เพิ่มสต๊อกใหม่'
+        }] : []
       };
       this.data.stockItems.unshift(savedItem);
       this.syncStockToExpenses(savedItem, null, true);
@@ -13017,17 +13242,15 @@ class WaterFlowApp {
       : Math.max(1, Math.round(stockQty * 0.25));
 
     if (match) {
-      // มีสินค้าอยู่แล้ว -> เติมจำนวนคงเหลือเพิ่มขึ้น และอัปเดตราคาต้นทุนเฉลี่ย
-      const oldQty = Number(match.qty) || 0;
-      const newQty = oldQty + stockQty;
-      match.qty = newQty;
-      // คำนวณต้นทุนเฉลี่ยถ่วงน้ำหนักหากมีของเดิมอยู่
-      if (oldQty > 0 && match.unitCost > 0) {
-        const totalCostSum = (oldQty * Number(match.unitCost)) + (stockQty * unitCost);
-        match.unitCost = parseFloat((totalCostSum / newQty).toFixed(4));
-      } else {
-        match.unitCost = parseFloat(unitCost.toFixed(4));
-      }
+      // มีสินค้าอยู่แล้ว -> เพิ่มเป็นล็อตใหม่ (FIFO ใช้ล็อตเก่าก่อน ไม่หารเฉลี่ย)
+      this.ensureStockLots(match);
+      const addedLot = this.addStockLot(match, stockQty, unitCost, {
+        date: exp.date,
+        expenseId: exp.id,
+        supplier: exp.supplier || '',
+        note: 'รับเข้าจากบิลซื้อ'
+      });
+      const newQty = match.qty;
       match.unit = stockUnit;
       if (isBulk && crateBottles > 1) {
         match.crateBottles = crateBottles;
@@ -13043,12 +13266,18 @@ class WaterFlowApp {
       const supText = exp.supplier ? ` [ซื้อจาก: ${exp.supplier}]` : '';
       const bulkUnit = exp.packUnit || 'ลัง';
       const logNote = (isBulk && crateBottles > 1)
-        ? `รับเข้าของ ${rawPackSize} ${bulkUnit} (= ${stockQty} ${stockUnit}) จากบิลซื้อ (${this.formatThaiDate(exp.date)})${supText}`
-        : `รับเข้าของ +${stockQty} ${stockUnit} จากบิลซื้อ (${this.formatThaiDate(exp.date)})${supText}`;
-      this.logStockAction(match.name, 'RESTOCK', stockQty, newQty, match.unit || '', logNote, { itemId: match.id, date: exp.date, expenseId: exp.id });
+        ? `รับเข้าล็อตใหม่ ${rawPackSize} ${bulkUnit} (= ${stockQty} ${stockUnit}) จากบิลซื้อ (${this.formatThaiDate(exp.date)})${supText}`
+        : `รับเข้าล็อตใหม่ +${stockQty} ${stockUnit} จากบิลซื้อ (${this.formatThaiDate(exp.date)})${supText}`;
+      this.logStockAction(match.name, 'RESTOCK', stockQty, newQty, match.unit || '', logNote, {
+        itemId: match.id,
+        date: exp.date,
+        expenseId: exp.id,
+        lotId: addedLot ? addedLot.id : null
+      });
       exp.stockItemId = match.id;
     } else {
       // ยังไม่มีในสต๊อก -> เพิ่มเป็นสินค้าคงคลังรายการใหม่ทันที
+      const firstLotId = 'lot_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
       const newItem = {
         id: 'stk_' + Date.now() + Math.random().toString(36).substring(2, 5),
         name: exp.title || 'สินค้าใหม่',
@@ -13063,13 +13292,27 @@ class WaterFlowApp {
         rawPackSize: rawPackSize,
         netWeight: exp.netWeight || null,
         netUnit: exp.netUnit || null,
+        lots: stockQty > 1e-6 ? [{
+          id: firstLotId,
+          qty: parseFloat(stockQty.toFixed(4)),
+          unitCost: parseFloat(unitCost.toFixed(4)),
+          date: exp.date || this.formatDate(new Date()),
+          expenseId: exp.id || null,
+          supplier: exp.supplier || '',
+          note: 'รับเข้าจากบิลซื้อ'
+        }] : [],
         note: (isBulk && crateBottles > 1)
           ? `รับเข้า ${rawPackSize} ${exp.packUnit || 'ลัง'} (= ${stockQty} ${stockUnit}) จากบิลซื้อ (${this.formatThaiDate(exp.date)})`
           : `รับเข้าจากบิลซื้อ (${this.formatThaiDate(exp.date)})`
       };
       this.data.stockItems.unshift(newItem);
       const supText = exp.supplier ? ` [ซื้อจาก: ${exp.supplier}]` : '';
-      this.logStockAction(newItem.name, 'RESTOCK', stockQty, stockQty, newItem.unit, `เพิ่มรายการใหม่ +${stockQty} ${stockUnit} จากบิลซื้อ (${this.formatThaiDate(exp.date)})${supText}`, { itemId: newItem.id, date: exp.date, expenseId: exp.id });
+      this.logStockAction(newItem.name, 'RESTOCK', stockQty, stockQty, newItem.unit, `เพิ่มรายการใหม่ +${stockQty} ${stockUnit} จากบิลซื้อ (${this.formatThaiDate(exp.date)})${supText}`, {
+        itemId: newItem.id,
+        date: exp.date,
+        expenseId: exp.id,
+        lotId: firstLotId
+      });
       exp.stockItemId = newItem.id;
     }
   }
@@ -13134,14 +13377,27 @@ class WaterFlowApp {
 
     if (anotherMatch) {
       // ผู้ใช้เปลี่ยนชื่อบิลไปตรงกับสินค้าตัวอื่นที่มีอยู่แล้ว -> ตัดยอดออกจากตัวเดิม แล้วย้ายไปบวกที่ตัวใหม่
-      const prevQty = Number(match.qty) || 0;
-      match.qty = Math.max(0, prevQty - oldStockQty);
+      this.ensureStockLots(match);
+      const expLot = match.lots.find(l => oldExp && l.expenseId && String(l.expenseId) === String(oldExp.id));
+      if (expLot) {
+        const take = Math.min(expLot.qty, oldStockQty);
+        expLot.qty = parseFloat((expLot.qty - take).toFixed(4));
+        const rem = parseFloat((oldStockQty - take).toFixed(4));
+        this.ensureStockLots(match);
+        if (rem > 1e-6) this.deductStockFIFO(match, rem);
+      } else {
+        this.deductStockFIFO(match, oldStockQty);
+      }
       this.logStockAction(match.name, 'ADJUST', -oldStockQty, match.qty, match.unit || '', `ปรับแก้บิลซื้อ ย้ายรายการไปที่ "${anotherMatch.name}"`, { itemId: match.id, date: updatedExp.date });
 
-      const anotherPrevQty = Number(anotherMatch.qty) || 0;
-      const anotherNewQty = anotherPrevQty + newStockQty;
-      anotherMatch.qty = anotherNewQty;
-      anotherMatch.unitCost = parseFloat(unitCost.toFixed(4));
+      this.ensureStockLots(anotherMatch);
+      const movedLot = this.addStockLot(anotherMatch, newStockQty, unitCost, {
+        date: updatedExp.date,
+        expenseId: updatedExp.id,
+        supplier: updatedExp.supplier || '',
+        note: 'รับเข้าจากการแก้ไขบิลซื้อ'
+      });
+      const anotherNewQty = anotherMatch.qty;
       anotherMatch.minQty = minThreshold;
       anotherMatch.unit = stockUnit;
       if (isBulk && newPricing.itemsPerBulk > 1) {
@@ -13151,15 +13407,40 @@ class WaterFlowApp {
       if (updatedExp.supplier) anotherMatch.supplier = updatedExp.supplier;
       if (updatedExp.category) anotherMatch.category = updatedExp.category;
 
-      this.logStockAction(anotherMatch.name, 'RESTOCK', newStockQty, anotherNewQty, anotherMatch.unit || '', `รับเข้าจากการแก้ไขบิลซื้อ (${this.formatThaiDate(updatedExp.date)})`, { itemId: anotherMatch.id, date: updatedExp.date });
+      this.logStockAction(anotherMatch.name, 'RESTOCK', newStockQty, anotherNewQty, anotherMatch.unit || '', `รับเข้าจากการแก้ไขบิลซื้อ (${this.formatThaiDate(updatedExp.date)})`, {
+        itemId: anotherMatch.id,
+        date: updatedExp.date,
+        expenseId: updatedExp.id,
+        lotId: movedLot ? movedLot.id : null
+      });
       updatedExp.stockItemId = anotherMatch.id;
     } else {
       // รายการเดิม -> อัปเดตข้อมูลทั้งหมดตามที่แก้ไข
-      const currentQty = Number(match.qty) || 0;
-      const newQty = Math.max(0, currentQty + diffQty);
+      this.ensureStockLots(match);
+      const targetExpId = updatedExp.id || (oldExp ? oldExp.id : null);
+      const matchedLot = targetExpId
+        ? match.lots.find(l => l.expenseId && String(l.expenseId) === String(targetExpId))
+        : null;
+
+      if (matchedLot) {
+        matchedLot.qty = Math.max(0, parseFloat(((Number(matchedLot.qty) || 0) + diffQty).toFixed(4)));
+        matchedLot.unitCost = parseFloat(unitCost.toFixed(4));
+        if (updatedExp.date) matchedLot.date = updatedExp.date;
+        if (updatedExp.supplier !== undefined) matchedLot.supplier = updatedExp.supplier;
+        this.ensureStockLots(match);
+      } else if (diffQty > 1e-6) {
+        this.addStockLot(match, diffQty, unitCost, {
+          date: updatedExp.date,
+          expenseId: targetExpId,
+          supplier: updatedExp.supplier || '',
+          note: 'รับเข้าจากการแก้ไขบิลซื้อ'
+        });
+      } else if (diffQty < -1e-6) {
+        this.deductStockFIFO(match, Math.abs(diffQty));
+      }
+
+      const newQty = match.qty;
       match.name = updatedExp.title || match.name;
-      match.qty = newQty;
-      match.unitCost = parseFloat(unitCost.toFixed(4));
       match.unit = stockUnit;
       if (isBulk && newPricing.itemsPerBulk > 1) {
         match.crateBottles = newPricing.itemsPerBulk;
@@ -13212,9 +13493,22 @@ class WaterFlowApp {
     }
 
     if (match) {
-      const oldQty = Number(match.qty) || 0;
-      const newQty = Math.max(0, oldQty - qtyToRemove);
-      match.qty = newQty;
+      this.ensureStockLots(match);
+      const targetLot = exp.id
+        ? match.lots.find(l => l.expenseId && String(l.expenseId) === String(exp.id))
+        : null;
+      if (targetLot) {
+        const take = Math.min(targetLot.qty, qtyToRemove);
+        targetLot.qty = parseFloat((targetLot.qty - take).toFixed(4));
+        const rem = parseFloat((qtyToRemove - take).toFixed(4));
+        this.ensureStockLots(match);
+        if (rem > 1e-6) {
+          this.deductStockFIFO(match, rem);
+        }
+      } else {
+        this.deductStockFIFO(match, qtyToRemove);
+      }
+      const newQty = match.qty;
       this.logStockAction(match.name, 'ADJUST', -qtyToRemove, newQty, match.unit || '', `หักสต๊อกจากลบบิลซื้อ -${qtyToRemove} ${match.unit} (${this.formatThaiDate(exp.date)})`, { itemId: match.id, date: exp.date });
     }
   }
