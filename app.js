@@ -3923,6 +3923,12 @@ class WaterFlowApp {
       return sum + (qty * matPer);
     }, 0);
 
+    const fridgeList = stockLogList.filter(l => {
+      if (!l || l.actionType !== 'USE' || !(Number(l.changeQty) < 0) || l.isReversal || l.isSelfConsume) return false;
+      if (this.isPackSellLogEntry(l)) return false;
+      return this.resolveStockLogCategory(l) === 'FRIDGE_DRINK';
+    });
+
     const setElText = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
     setElText('todayCfRevBrew', this.formatCurrency(revBrew));
     setElText('todayCfRevPack', this.formatCurrency(revPack));
@@ -3933,6 +3939,7 @@ class WaterFlowApp {
     setElText('todayCfTabExpCount', String(expList.length));
     setElText('todayCfTabPackCount', String(packList.length));
     setElText('todayCfTabDrinkCount', String(drinkList.length));
+    setElText('todayCfTabFridgeCount', String(fridgeList.length));
 
     const activeListTab = this.todayCashFlowListTab || 'expenses';
     document.querySelectorAll('#todayCashFlowListTabs .cf-list-tab').forEach(btn => {
@@ -3971,7 +3978,9 @@ class WaterFlowApp {
 
       const sourceList = activeListTab === 'pack_sell'
         ? packList
-        : (activeListTab === 'drink_sales' ? drinkList : expList);
+        : (activeListTab === 'drink_sales'
+          ? drinkList
+          : (activeListTab === 'fridge_drink' ? fridgeList : expList));
       if (billsToolbar) billsToolbar.style.display = sourceList.length > 0 ? 'flex' : 'none';
 
       const catMap = {
@@ -3999,6 +4008,12 @@ class WaterFlowApp {
               const soldStr = String(item?.totalSold || '');
               return recNames.includes(searchQuery) || soldStr.includes(searchQuery) || dateRaw.includes(searchQuery) || dateThai.includes(searchQuery) || 'น้ำชง'.includes(searchQuery);
             }
+            if (activeListTab === 'fridge_drink') {
+              const iName = String(item?.itemName || '').toLowerCase();
+              const note = String(item?.note || '').toLowerCase();
+              const qtyStr = String(Math.abs(Number(item?.changeQty) || 0));
+              return iName.includes(searchQuery) || note.includes(searchQuery) || qtyStr.includes(searchQuery) || dateRaw.includes(searchQuery) || dateThai.includes(searchQuery) || 'น้ำในตู้'.includes(searchQuery);
+            }
             const cat = catMap[item?.category] || catMap.OTHER;
             const title = String(item?.title || '').toLowerCase();
             const note = String(item?.note || '').toLowerCase();
@@ -4025,7 +4040,11 @@ class WaterFlowApp {
       if (sourceList.length === 0) {
         const emptyMsg = activeListTab === 'pack_sell'
           ? 'ยังไม่มีประวัติของแพ็คขายในช่วงที่เลือก'
-          : (activeListTab === 'drink_sales' ? 'ยังไม่มีประวัติยอดขายน้ำชงในช่วงที่เลือก' : 'ยังไม่มีรายการซื้อของเข้าสต๊อกในช่วงที่เลือก');
+          : (activeListTab === 'drink_sales'
+            ? 'ยังไม่มีประวัติยอดขายน้ำชงในช่วงที่เลือก'
+            : (activeListTab === 'fridge_drink'
+              ? 'ยังไม่มีประวัติเบิกขายน้ำในตู้ในช่วงที่เลือก'
+              : 'ยังไม่มีรายการซื้อของเข้าสต๊อกในช่วงที่เลือก'));
         listEl.innerHTML = `<div class="cf-empty-note">${emptyMsg}</div>`;
       } else if (filteredItems.length === 0) {
         listEl.innerHTML = `<div class="cf-empty-note">ไม่พบรายการที่ตรงกับ "${this.escapeHtml(searchInput.value.trim())}"</div>`;
@@ -4067,6 +4086,25 @@ class WaterFlowApp {
                   ${itemDate ? `<span style="font-size:0.68rem; color:#94a3b8; flex-shrink:0;">${itemDate}</span>` : ''}
                 </div>
                 <span class="cf-bill-amt" style="color:#1d4ed8;">+${this.formatCurrency(revTotal)}</span>
+              </div>
+            `;
+          }
+          if (activeListTab === 'fridge_drink') {
+            const soldQty = Math.abs(Number(item.changeQty) || 0);
+            const unit = item.unit || 'ขวด';
+            const parsed = this.parseProfitInfoFromLog(item);
+            const revTotal = parsed ? (Number(parsed.revenue) || 0) : 0;
+            const costTotal = parsed ? (Number(parsed.cost) || 0) : 0;
+            const profitTotal = parsed ? (Number(parsed.profit) || 0) : 0;
+            return `
+              <div class="cf-bill-item">
+                <div class="cf-bill-left" style="flex-wrap:wrap;">
+                  <span class="pill-tag cyan-tag" style="font-size:0.68rem; padding:0.1rem 0.45rem; flex-shrink:0;">น้ำในตู้ ${soldQty} ${this.escapeHtml(unit)}</span>
+                  <span class="cf-bill-name" title="${this.escapeHtml(item.itemName || '-')}">${this.escapeHtml(item.itemName || '-')}</span>
+                  <span style="font-size:0.68rem; color:#475569;">· ทุน ${this.formatCurrency(costTotal)} · กำไร ${profitTotal >= 0 ? '+' : ''}${this.formatCurrency(profitTotal)}</span>
+                  ${itemDate ? `<span style="font-size:0.68rem; color:#94a3b8; flex-shrink:0;">${itemDate}</span>` : ''}
+                </div>
+                <span class="cf-bill-amt" style="color:#0891b2;">+${this.formatCurrency(revTotal)}</span>
               </div>
             `;
           }
