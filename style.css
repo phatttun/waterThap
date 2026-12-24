@@ -19131,3 +19131,169 @@ body {
 #tab-settings .card-header-title svg {
   color: #8b5cf6;
 }
+
+
+/* ==========================================================
+   PRICING PAGE (#tab-pricing) HERO CARD DARK TEXT & PASTEL PILLS
+   ========================================================== */
+#tab-pricing .figma-pricing-hero-card {
+  color: #111827;
+}
+
+#tab-pricing .fph-margin-tag {
+  background: #f3f4f8;
+  color: #475569;
+  border-radius: 9999px;
+  font-weight: 700;
+}
+
+#tab-pricing .fph-price {
+  color: #111827;
+  font-weight: 800;
+}
+
+#tab-pricing .fph-unit {
+  color: #64748b;
+  font-weight: 600;
+}
+
+#tab-pricing .fph-profit-badge {
+  background: #dcfce7;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+  border-radius: 9999px;
+  font-weight: 700;
+}
+
+#tab-pricing .fph-pack-profit {
+  color: #475569;
+  font-weight: 600;
+}
+
+#tab-pricing .fph-pack-profit strong {
+  color: #059669 !important;
+}
+
+#tab-pricing .fph-breakdown-strip {
+  background: #f8f9fd;
+  border: 1px solid #eef0f6;
+  border-radius: 16px;
+}
+
+#tab-pricing .fph-breakdown-col.highlight {
+  background: #ede9fe;
+  border-radius: 12px;
+}
+
+#tab-pricing .fph-bd-lbl {
+  color: #64748b;
+  font-weight: 600;
+}
+
+#tab-pricing .fph-bd-val {
+  color: #111827;
+  font-weight: 800;
+}
+
+#tab-pricing .fph-bd-val.text-amber {
+  color: #d97706 !important;
+}
+
+#tab-pricing .fph-breakdown-sep {
+  color: #94a3b8;
+  font-weight: 700;
+}
+
+#tab-pricing #pricingFormulaBanner {
+  background: #f5f3ff !important;
+  border: 1px dashed #c4b5fd !important;
+  border-radius: 14px !important;
+  color: #334155 !important;
+  font-weight: 600;
+}
+
+#tab-pricing #resFormulaCost {
+  color: #d97706 !important;
+}
+
+#tab-pricing #resFormulaProfit {
+  color: #059669 !important;
+}
+
+#tab-pricing #resFormulaSell {
+  color: #1b1544 !important;
+}
+
+
+/* ==========================================================
+   RECIPES PAGE (#tab-recipes) HERO CARD DARK TEXT & PASTEL PILLS
+   ========================================================== */
+#tab-recipes .figma-recipe-hero-card {
+  color: #111827;
+}
+
+#tab-recipes .frh-label {
+  color: #64748b;
+  font-weight: 700;
+}
+
+#tab-recipes .frh-label i,
+#tab-recipes .frh-label svg {
+  color: #8b5cf6;
+}
+
+#tab-recipes .frh-title-text {
+  color: #111827 !important;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+#tab-recipes .frh-count-badge {
+  background: #ede9fe;
+  color: #6d28d9;
+  border-radius: 9999px;
+  font-weight: 700;
+}
+
+#tab-recipes .figma-btn-add-recipe {
+  background: linear-gradient(135deg, #b78aff 0%, #8f62f6 100%) !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-radius: 9999px !important;
+  box-shadow: 0 6px 18px rgba(143, 98, 246, 0.26) !important;
+  font-weight: 700;
+}
+
+#tab-recipes .frh-stat-pill {
+  background: #f8f9fd;
+  border: 1px solid #eef0f6;
+  border-radius: 14px;
+}
+
+#tab-recipes .frh-stat-pill:hover {
+  background: #ede9fe;
+  border-color: #ddd6fe;
+}
+
+#tab-recipes .frh-stat-pill .pill-lbl {
+  color: #475569;
+  font-weight: 600;
+}
+
+#tab-recipes .recipe-create-menu {
+  border-radius: 18px !important;
+  border-color: #eef0f6 !important;
+  box-shadow: 0 14px 36px rgba(27, 21, 68, 0.16) !important;
+}
+
+#tab-recipes .figma-search-input {
+  border-radius: 9999px !important;
+  background: #ffffff !important;
+  border: 1px solid #eef0f6 !important;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.035);
+}
+
+#tab-recipes .figma-search-input:focus {
+  border-color: #8f62f6 !important;
+  box-shadow: 0 0 0 3px rgba(143, 98, 246, 0.14) !important;
+}
