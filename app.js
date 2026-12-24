@@ -385,7 +385,7 @@ class WaterFlowApp {
     return false;
   }
 
-  mergeImportedData(current, imported) {
+  mergeImportedData(current, imported, allowedFields = null) {
     const merged = JSON.parse(JSON.stringify(current || {}));
     const src = imported || {};
     const breakdown = {
@@ -398,11 +398,22 @@ class WaterFlowApp {
       drinkSalesLogs: 0,
       savedProducts: 0
     };
+    const addedItems = {
+      dailySales: [],
+      expenses: [],
+      stockItems: [],
+      stockLogs: [],
+      recipes: [],
+      packSellLogs: [],
+      drinkSalesLogs: [],
+      savedProducts: []
+    };
     let addedCount = 0;
 
     const norm = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
 
     const mergeArrayByKey = (field, getKeys) => {
+      if (allowedFields && !allowedFields.has(field)) return;
       if (!Array.isArray(merged[field])) merged[field] = [];
       const incoming = Array.isArray(src[field]) ? src[field] : [];
       const seen = new Set();
@@ -419,6 +430,7 @@ class WaterFlowApp {
           keys.forEach(k => seen.add(k));
           addedCount++;
           if (breakdown[field] !== undefined) breakdown[field]++;
+          if (addedItems[field]) addedItems[field].push(item);
         }
       });
     };
@@ -472,7 +484,117 @@ class WaterFlowApp {
       p.name ? `name:${norm(p.name)}` : null
     ]);
 
-    return { merged, addedCount, breakdown };
+    return { merged, addedCount, breakdown, addedItems };
+  }
+
+  openImportPreviewModal(imported, fileName = 'ไฟล์สำรองข้อมูล') {
+    const { addedCount, addedItems } = this.mergeImportedData(this.data, imported);
+    if (addedCount === 0) {
+      this.showToast('ข้อมูลในไฟล์นี้มีอยู่ในระบบครบแล้ว (ไม่พบข้อมูลใหม่ที่ต้องเพิ่ม)', 'info');
+      return;
+    }
+
+    this._pendingImportData = imported;
+    this._pendingImportAddedItems = addedItems;
+
+    const modal = document.getElementById('importPreviewModal');
+    const fileEl = document.getElementById('importPreviewFileName');
+    const badgeEl = document.getElementById('importPreviewTotalBadge');
+    const listEl = document.getElementById('importPreviewListContainer');
+    if (!modal || !listEl) return;
+
+    if (fileEl) fileEl.textContent = `ไฟล์: ${fileName}`;
+    if (badgeEl) badgeEl.textContent = `พบข้อมูลใหม่ ${addedCount} รายการ`;
+
+    const sections = [
+      { key: 'dailySales', label: '💰 ยอดขายประจำวัน', defaultChecked: true, format: (d) => `${this.formatThaiDate(d.date)} · รายรับ ${this.formatCurrency(d.revenue || 0)} · กำไร ${this.formatCurrency(d.profit || 0)}` },
+      { key: 'expenses', label: '🧾 บิลซื้อของ / รายจ่าย', defaultChecked: true, format: (e) => `${this.formatThaiDate(e.date)} · ${e.title || '-'} · ${this.formatCurrency(e.amount || 0)}` },
+      { key: 'stockLogs', label: '📋 ประวัติเบิก-ตัดสต๊อก & กำไรน้ำในตู้', defaultChecked: true, format: (l) => `${this.formatThaiDate(l.date)} ${l.time || ''} · ${l.itemName || '-'} (${Number(l.changeQty) > 0 ? '+' : ''}${l.changeQty || 0} ${l.unit || ''})` },
+      { key: 'drinkSalesLogs', label: '🥤 ประวัติยอดขายน้ำชง', defaultChecked: true, format: (d) => `${this.formatThaiDate(d.date)} · ${d.totalSold || 0} แก้ว · รายรับ ${this.formatCurrency(d.totalRevenue || 0)}` },
+      { key: 'packSellLogs', label: '🛍️ ประวัติของแพ็คขาย', defaultChecked: true, format: (p) => `${this.formatThaiDate(p.date)} · ${p.productName || '-'} (${p.qty || 0} ชิ้น) · ${this.formatCurrency(p.totalRevenue || 0)}` },
+      { key: 'stockItems', label: '📦 สินค้าในสต๊อกที่ไม่มีในเครื่อง', defaultChecked: true, format: (s) => `${s.name || '-'} · คงเหลือ ${s.qty || 0} ${s.unit || ''} · ทุน ${this.formatCurrency(s.unitCost || 0)}` },
+      { key: 'recipes', label: '🧋 สูตรชงน้ำ', defaultChecked: true, format: (r) => `${r.name || '-'}` },
+      { key: 'savedProducts', label: '🏷️ สินค้าที่บันทึกไว้', defaultChecked: true, format: (p) => `${p.name || '-'}` }
+    ];
+
+    const activeSections = sections.filter(sec => Array.isArray(addedItems[sec.key]) && addedItems[sec.key].length > 0);
+    listEl.innerHTML = activeSections.map(sec => {
+      const items = addedItems[sec.key];
+      const previewItems = items.slice(0, 50);
+      const hasMore = items.length > 50;
+      return `
+        <div style="border:1px solid var(--border-color); border-radius:var(--radius-sm); overflow:hidden; background:#ffffff;">
+          <label style="display:flex; align-items:center; justify-content:space-between; padding:0.6rem 0.85rem; background:#f8fafc; border-bottom:1px solid var(--border-color); cursor:pointer; gap:0.5rem;">
+            <span style="display:flex; align-items:center; gap:0.5rem; font-weight:700; font-size:0.86rem; color:var(--text-main);">
+              <input type="checkbox" class="import-preview-field-cb" data-field="${sec.key}" data-count="${items.length}" ${sec.defaultChecked ? 'checked' : ''} onchange="app.updateImportPreviewCount()" style="width:16px; height:16px; cursor:pointer;">
+              <span>${sec.label}</span>
+            </span>
+            <span class="pill-tag blue-tag" style="font-size:0.72rem; font-weight:700;">+${items.length} รายการ</span>
+          </label>
+          <div style="max-height:170px; overflow-y:auto; padding:0.45rem 0.85rem; display:flex; flex-direction:column; gap:0.3rem;">
+            ${previewItems.map(it => `
+              <div style="font-size:0.78rem; color:#475569; padding:0.2rem 0; border-bottom:1px dashed #f1f5f9;">
+                • ${this.escapeHtml(sec.format(it))}
+              </div>
+            `).join('')}
+            ${hasMore ? `<div style="font-size:0.75rem; color:var(--primary); font-weight:600; padding-top:0.25rem;">... และอีก ${items.length - 50} รายการ</div>` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    this.updateImportPreviewCount();
+    modal.classList.add('active');
+    this.refreshLucide();
+  }
+
+  updateImportPreviewCount() {
+    let selectedCount = 0;
+    document.querySelectorAll('.import-preview-field-cb:checked').forEach(cb => {
+      selectedCount += Number(cb.dataset.count) || 0;
+    });
+    const countEl = document.getElementById('importPreviewSelectedCount');
+    const btnEl = document.getElementById('btnConfirmImportPreview');
+    if (countEl) countEl.textContent = `เลือกนำเข้า ${selectedCount} รายการ`;
+    if (btnEl) btnEl.disabled = selectedCount === 0;
+  }
+
+  confirmImportPreview() {
+    if (!this._pendingImportData) return;
+    const allowedFields = new Set();
+    document.querySelectorAll('.import-preview-field-cb:checked').forEach(cb => {
+      if (cb.dataset.field) allowedFields.add(cb.dataset.field);
+    });
+    if (allowedFields.size === 0) {
+      this.showToast('กรุณาเลือกอย่างน้อย 1 หมวดหมู่ที่ต้องการนำเข้า', 'warning');
+      return;
+    }
+
+    const { merged, addedCount, breakdown } = this.mergeImportedData(this.data, this._pendingImportData, allowedFields);
+    this._pendingImportData = null;
+    this._pendingImportAddedItems = null;
+    document.getElementById('importPreviewModal')?.classList.remove('active');
+
+    if (addedCount === 0) {
+      this.showToast('ไม่มีรายการใหม่ที่ต้องเพิ่ม', 'info');
+      return;
+    }
+
+    this.data = merged;
+    this.saveData();
+    this.initViews();
+
+    const parts = [];
+    if (breakdown.dailySales) parts.push(`ยอดขาย ${breakdown.dailySales} วัน`);
+    if (breakdown.expenses) parts.push(`บิลซื้อ ${breakdown.expenses} รายการ`);
+    if (breakdown.stockLogs) parts.push(`ประวัติสต๊อก ${breakdown.stockLogs} รายการ`);
+    if (breakdown.stockItems) parts.push(`สินค้า ${breakdown.stockItems} รายการ`);
+    if (breakdown.drinkSalesLogs) parts.push(`น้ำชง ${breakdown.drinkSalesLogs} รายการ`);
+    if (breakdown.packSellLogs) parts.push(`แพ็คขาย ${breakdown.packSellLogs} รายการ`);
+    if (breakdown.recipes) parts.push(`สูตรชง ${breakdown.recipes} รายการ`);
+    if (breakdown.savedProducts) parts.push(`สินค้าที่บันทึก ${breakdown.savedProducts} รายการ`);
+    const detailStr = parts.length > 0 ? ` (${parts.join(', ')})` : '';
+    this.showToast(`นำเข้าข้อมูลที่เลือกสำเร็จ ${addedCount} รายการ${detailStr} — ข้อมูลเดิมยังอยู่ครบ!`, 'success');
   }
 
   // =========================================================================
@@ -2135,7 +2257,7 @@ class WaterFlowApp {
       });
     }
 
-    // Import Data JSON (ผสานเฉพาะข้อมูลที่ยังไม่มี ไม่เขียนทับข้อมูลเดิม)
+    // Import Data JSON (แสดงหน้าตรวจสอบรายการก่อนนำเข้า ไม่เขียนทับข้อมูลเดิม)
     const importFileInput = document.getElementById('importFileInput');
     if (importFileInput) {
       importFileInput.addEventListener('change', (e) => {
@@ -2146,27 +2268,10 @@ class WaterFlowApp {
           try {
             const imported = JSON.parse(event.target.result);
             if (imported.dailySales || imported.sales || imported.stockLogs || imported.expenses || imported.stockItems) {
-              // Normalize if old schema
               if (!imported.dailySales && imported.sales) {
                 imported.dailySales = this.migrateOldSales(imported.sales);
               }
-              const { merged, addedCount, breakdown } = this.mergeImportedData(this.data, imported);
-              if (addedCount === 0) {
-                this.showToast('ข้อมูลในไฟล์นี้มีอยู่ในระบบครบแล้ว (ไม่พบข้อมูลใหม่ที่ต้องเพิ่ม)', 'info');
-              } else {
-                this.data = merged;
-                this.saveData();
-                this.initViews();
-                const parts = [];
-                if (breakdown.dailySales) parts.push(`ยอดขาย ${breakdown.dailySales} วัน`);
-                if (breakdown.expenses) parts.push(`บิลซื้อ ${breakdown.expenses} รายการ`);
-                if (breakdown.stockLogs) parts.push(`ประวัติสต๊อก ${breakdown.stockLogs} รายการ`);
-                if (breakdown.stockItems) parts.push(`สินค้า ${breakdown.stockItems} รายการ`);
-                if (breakdown.drinkSalesLogs) parts.push(`น้ำชง ${breakdown.drinkSalesLogs} รายการ`);
-                if (breakdown.packSellLogs) parts.push(`แพ็คขาย ${breakdown.packSellLogs} รายการ`);
-                const detailStr = parts.length > 0 ? ` (${parts.join(', ')})` : '';
-                this.showToast(`เพิ่มข้อมูลที่ยังไม่มีสำเร็จ ${addedCount} รายการ${detailStr} — ข้อมูลเดิมยังอยู่ครบ!`, 'success');
-              }
+              this.openImportPreviewModal(imported, file.name);
             } else {
               this.showToast('ไฟล์ข้อมูลไม่ถูกต้องตามโครงสร้างระบบ', 'error');
             }
