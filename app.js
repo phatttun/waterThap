@@ -1956,7 +1956,7 @@ class WaterFlowApp {
       backdrop.addEventListener('click', (e) => {
         if (e.target === backdrop) {
           // ป้องกันไม่ให้คลิกด้านนอกแล้ว modal ปิดเองโดยไม่ได้ตั้งใจ (ต้องกดยกเลิก หรือบันทึกข้อมูลเท่านั้น)
-          if (backdrop.id === 'recipeModal' || backdrop.id === 'expenseModal' || backdrop.id === 'stockItemModal' || backdrop.id === 'quickRestockModal' || backdrop.id === 'packSellPickerModal' || backdrop.id === 'recipeExpensePickerModal' || backdrop.id === 'bulkSellingPriceModal') {
+          if (backdrop.id === 'recipeModal' || backdrop.id === 'expenseModal' || backdrop.id === 'stockItemModal' || backdrop.id === 'quickRestockModal' || backdrop.id === 'stockConsumeModal' || backdrop.id === 'packSellPickerModal' || backdrop.id === 'recipeExpensePickerModal' || backdrop.id === 'bulkSellingPriceModal') {
             return;
           }
           backdrop.classList.remove('active');
@@ -10018,6 +10018,14 @@ class WaterFlowApp {
         this.handleQuickRestockSubmit();
       });
     }
+
+    const stockConsumeForm = document.getElementById('stockConsumeForm');
+    if (stockConsumeForm) {
+      stockConsumeForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        this.handleStockConsumeSubmit();
+      });
+    }
   }
 
   // ==========================================
@@ -10392,6 +10400,9 @@ class WaterFlowApp {
             <div class="font-bold ${isLow ? 'text-danger' : 'text-primary'}" style="font-size:1rem;">${this.formatCurrency(itemTotalVal)}</div>
           </td>
           <td class="text-center" style="white-space:nowrap;">
+            <button class="btn-outline-fastwork btn-sm mr-1" onclick="app.openStockConsumeModal('${item.id}')" title="เบิกใช้เอง / กินเอง / ของเสีย (ไม่คิดยอดขาย)" style="padding:0.3rem 0.5rem; color:#b45309; border-color:#fde68a; background:#fffbeb;">
+              🍽️
+            </button>
             <button class="btn-outline-fastwork btn-sm mr-1" onclick="app.openStockModal('${item.id}')" title="แก้ไขสต๊อก" style="padding:0.3rem 0.55rem;">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
             </button>
@@ -11023,6 +11034,112 @@ class WaterFlowApp {
     this.renderDashboard();
 
     this.showToast(`เติมสต๊อก ${item.name} ล็อตใหม่ +${addQty} (฿${this.formatUnitCost(unitPriceThisRound)}/${item.unit || 'หน่วย'}) และบันทึกรายจ่าย ฿${this.formatCurrency(totalExpense)} เรียบร้อย 🎉`, 'success');
+  }
+
+  // เปิดหน้าต่างเบิกใช้เอง / กินเอง / ของเสีย (ตัดสต๊อก FIFO โดยไม่คิดยอดขายและไม่คิดกำไร)
+  openStockConsumeModal(itemId) {
+    const item = (this.data.stockItems || []).find(x => x.id === itemId);
+    if (!item) return;
+
+    this.ensureStockLots(item);
+    const modal = document.getElementById('stockConsumeModal');
+    const form = document.getElementById('stockConsumeForm');
+    if (!modal || !form) return;
+
+    const currentQty = Number(item.qty) || 0;
+    const currentUnitCost = Number(item.unitCost) || 0;
+    const unit = item.unit || 'หน่วย';
+
+    form.reset();
+    document.getElementById('stockConsumeItemId').value = item.id;
+    document.getElementById('stockConsumeModalTitle').textContent = `เบิกใช้เอง: ${item.name}`;
+    document.getElementById('stockConsumeCurrentQtyLabel').textContent = `${currentQty} ${unit}`;
+    document.getElementById('stockConsumeCurrentCostLabel').textContent = this.formatCurrency(currentUnitCost);
+    document.getElementById('stockConsumeUnitLabel').textContent = unit;
+
+    const qtyInput = document.getElementById('stockConsumeQty');
+    const dateInput = document.getElementById('stockConsumeDate');
+    if (qtyInput) qtyInput.value = 1;
+    if (dateInput) dateInput.value = this.getSelectedStockActionDate();
+
+    const updatePreview = () => {
+      const useQty = parseFloat(qtyInput?.value) || 0;
+      let simRemain = useQty;
+      let simCost = 0;
+      for (const lot of (item.lots || [])) {
+        if (simRemain <= 1e-6) break;
+        const take = Math.min(Number(lot.qty) || 0, simRemain);
+        simCost += take * (Number(lot.unitCost) || 0);
+        simRemain -= take;
+      }
+      const remQty = Math.max(0, parseFloat((currentQty - useQty).toFixed(4)));
+      const costEl = document.getElementById('stockConsumeCostPreview');
+      const remEl = document.getElementById('stockConsumeRemainingPreview');
+      if (costEl) costEl.textContent = this.formatCurrency(simCost);
+      if (remEl) {
+        remEl.textContent = useQty > currentQty
+          ? `คงเหลือหลังเบิก: 0 ${unit} ⚠️ (เกินสต๊อกที่มี)`
+          : `คงเหลือหลังเบิก: ${remQty} ${unit}`;
+        remEl.style.color = useQty > currentQty ? '#dc2626' : 'var(--text-muted)';
+      }
+    };
+
+    if (qtyInput) qtyInput.oninput = updatePreview;
+    updatePreview();
+
+    modal.classList.add('active');
+    this.refreshLucide();
+    setTimeout(() => {
+      if (qtyInput) {
+        qtyInput.focus();
+        qtyInput.select();
+      }
+    }, 150);
+  }
+
+  // ยืนยันเบิกใช้เอง / กินเอง / ของเสีย (ตัด FIFO ไม่ลงยอดขาย)
+  handleStockConsumeSubmit() {
+    const itemId = document.getElementById('stockConsumeItemId')?.value;
+    const item = (this.data.stockItems || []).find(x => x.id === itemId);
+    if (!item) return;
+
+    const useQty = parseFloat(document.getElementById('stockConsumeQty')?.value) || 0;
+    const reason = document.getElementById('stockConsumeReason')?.value || 'กินเอง / ใช้เอง';
+    const consumeDate = document.getElementById('stockConsumeDate')?.value || this.getSelectedStockActionDate();
+    const userNote = document.getElementById('stockConsumeNote')?.value.trim() || '';
+
+    if (useQty <= 0) {
+      this.showToast('กรุณาระบุจำนวนที่ต้องการเบิกใช้อย่างน้อย 0.01', 'error');
+      return;
+    }
+
+    this.ensureStockLots(item);
+    const unit = item.unit || 'หน่วย';
+    const fifoRes = this.deductStockFIFO(item, useQty);
+    const newQty = item.qty;
+
+    const logNote = `🍽️ ${reason} ${fifoRes.totalDeducted} ${unit} (ทุน FIFO ฿${this.formatUnitCost(fifoRes.avgUnitCost)} รวม ฿${fifoRes.totalCost.toFixed(2)}) [ไม่คิดยอดขาย]${userNote ? ' • ' + userNote : ''}`;
+    this.logStockAction(item.name, 'USE', -fifoRes.totalDeducted, newQty, unit, logNote, {
+      itemId: item.id,
+      date: consumeDate,
+      cost: fifoRes.totalCost,
+      unitCost: fifoRes.avgUnitCost,
+      consumedLots: fifoRes.consumedLots,
+      isStockSale: false,
+      isSelfConsume: true,
+      category: item.category || 'STOCK'
+    });
+
+    this.saveData();
+    document.getElementById('stockConsumeModal')?.classList.remove('active');
+
+    this.renderStock();
+    this.renderStockProfitCard();
+    this.renderStockHistory();
+    this.renderLowStockAlertView();
+    this.renderDashboard();
+
+    this.showToast(`🍽️ บันทึก "${reason}" ${item.name} ${fifoRes.totalDeducted} ${unit} เรียบร้อย (ตัดล็อตเก่า FIFO แล้ว ไม่คิดยอดขาย)`, 'success');
   }
 
   // เปิดหน้าต่างเบิกขายสินค้าสำเร็จรูป/ลัง & คิดกำไรสุทธิ

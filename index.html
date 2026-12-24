@@ -1556,7 +1556,7 @@
                     <th style="width:170px; text-align:center;">ปรับยอด (+ / -)</th>
                     <th style="width:110px;">ต้นทุน/หน่วย</th>
                     <th style="width:120px;">มูลค่าคงคลัง</th>
-                    <th class="text-center" style="width:90px;">จัดการ</th>
+                    <th class="text-center" style="width:120px;">จัดการ</th>
                   </tr>
                 </thead>
                 <tbody id="stockTableBody">
@@ -3379,6 +3379,87 @@
           <button type="submit" class="btn-fastwork" style="background:var(--success); border-color:var(--success);">
             <i data-lucide="check"></i>
             <span>ยืนยันเติมสต๊อก & บันทึกค่าใช้จ่าย</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Stock Consume Modal (เบิกใช้เอง / กินเอง / ของเสีย ไม่คิดยอดขาย) -->
+  <div class="modal-backdrop" id="stockConsumeModal">
+    <div class="modal-dialog" style="max-width: 460px;">
+      <div class="modal-header">
+        <div style="display:flex; align-items:center; gap:0.6rem;">
+          <div class="icon-circle" style="background:#fef3c7; color:#b45309;">
+            <i data-lucide="utensils"></i>
+          </div>
+          <div>
+            <h3 class="modal-title" id="stockConsumeModalTitle" style="margin-bottom:0;">เบิกใช้เอง / กินเอง / ของเสีย</h3>
+            <span class="text-xs text-muted" id="stockConsumeItemSub">ตัดสต๊อกล็อตเก่า (FIFO) โดยไม่ลงยอดขายและไม่คิดกำไร</span>
+          </div>
+        </div>
+      </div>
+      <form id="stockConsumeForm" class="modal-body">
+        <input type="hidden" id="stockConsumeItemId">
+
+        <div class="mb-3"
+          style="background:#f8fafc; border:1px solid var(--border-color); border-radius:var(--radius-sm); padding:0.75rem 1rem; display:flex; justify-content:space-between; align-items:center;">
+          <div>
+            <span class="text-xs text-muted" style="display:block;">คงเหลือในร้านปัจจุบัน:</span>
+            <b class="text-main" id="stockConsumeCurrentQtyLabel">0</b>
+          </div>
+          <div style="text-align:right;">
+            <span class="text-xs text-muted" style="display:block;">ต้นทุนล็อตเก่าสุด/หน่วย:</span>
+            <b class="text-primary" id="stockConsumeCurrentCostLabel">฿0.00</b>
+          </div>
+        </div>
+
+        <div class="form-row two-col mb-3">
+          <div class="form-group">
+            <label class="form-label font-bold" for="stockConsumeQty">🍽️ จำนวนที่เบิกใช้</label>
+            <div class="input-with-affix">
+              <input type="number" id="stockConsumeQty" class="form-input font-bold" placeholder="1" min="0.01" step="any" required>
+              <span class="affix-right text-xs text-muted font-bold" id="stockConsumeUnitLabel">หน่วย</span>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label font-bold" for="stockConsumeReason">📌 ประเภท / เหตุผล</label>
+            <select id="stockConsumeReason" class="form-input font-bold" style="cursor:pointer;">
+              <option value="กินเอง / ใช้เอง">กินเอง / ใช้เอง</option>
+              <option value="ใช้ชง / ใช้ในร้าน">ใช้ชง / ใช้ในร้าน</option>
+              <option value="ของเสีย / หมดอายุ / เสียหาย">ของเสีย / หมดอายุ / เสียหาย</option>
+              <option value="แจกฟรี / ชิมฟรี">แจกฟรี / ชิมฟรี</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="calc-preview-card mb-3"
+          style="background:#fffbeb; border:1.5px solid #fde68a; border-radius:var(--radius-md); padding:0.85rem 1rem;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.35rem;">
+            <span style="font-size:0.8rem; color:#92400e; font-weight:700;">ต้นทุนของที่ตัดออก (FIFO)</span>
+            <span class="font-bold" id="stockConsumeCostPreview" style="font-size:1.05rem; color:#b45309;">฿0.00</span>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span class="text-xs text-muted" id="stockConsumeRemainingPreview">คงเหลือหลังเบิก: 0</span>
+            <span class="pill-tag" style="font-size:0.7rem; background:#ffffff; color:#b45309; border:1px solid #fcd34d; font-weight:700;">ไม่ลงยอดขาย / ไม่คิดกำไร</span>
+          </div>
+        </div>
+
+        <div class="form-group mb-3">
+          <label class="form-label" for="stockConsumeDate">📅 วันที่เบิกใช้</label>
+          <input type="date" id="stockConsumeDate" class="form-input" style="height:36px;">
+        </div>
+
+        <div class="form-group mb-3">
+          <label class="form-label" for="stockConsumeNote">📝 หมายเหตุเพิ่มเติม (ถ้ามี)</label>
+          <input type="text" id="stockConsumeNote" class="form-input" placeholder="เช่น หยิบดื่มเอง, ขวดแตก, ชงให้ลูกค้าชิม">
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" data-close="stockConsumeModal">ยกเลิก</button>
+          <button type="submit" class="btn-fastwork" style="background:#d97706; border-color:#d97706; color:#ffffff;">
+            <i data-lucide="check"></i>
+            <span>ยืนยันเบิกใช้เอง (ตัดสต๊อก)</span>
           </button>
         </div>
       </form>
