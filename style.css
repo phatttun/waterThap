@@ -19297,3 +19297,256 @@ body {
   border-color: #8f62f6 !important;
   box-shadow: 0 0 0 3px rgba(143, 98, 246, 0.14) !important;
 }
+
+
+/* ==========================================================
+   DRINK SALES PAGE (#tab-drink-sales) FULL REDESIGN
+   Cohesive Pastel + Dark Navy (#1b1544) Pill UI (Mobile / iPhone / Windows / Desktop)
+   ========================================================== */
+
+#tab-drink-sales .ds-header-card {
+  background: #ffffff;
+  background-image: radial-gradient(circle at 100% 0%, rgba(167, 139, 250, 0.24) 0%, rgba(244, 114, 182, 0.12) 42%, rgba(255, 255, 255, 0) 74%);
+  border: 1px solid #eef0f6;
+  border-radius: 22px;
+  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.045);
+  padding: 1.15rem 1.25rem;
+}
+
+#tab-drink-sales .ds-header-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+  background: linear-gradient(135deg, #b78aff 0%, #8f62f6 100%);
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(143, 98, 246, 0.25);
+}
+
+#tab-drink-sales .ds-header-title {
+  color: #111827;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+#tab-drink-sales .ds-header-sub {
+  color: #64748b;
+  font-weight: 500;
+}
+
+#tab-drink-sales .ds-date-picker-pill {
+  background: #f3f4f8;
+  border: 1px solid #e5e7eb;
+  border-radius: 9999px;
+  padding: 0.35rem 0.85rem;
+}
+
+#tab-drink-sales .ds-date-icon {
+  color: #8b5cf6;
+}
+
+#tab-drink-sales .ds-date-label {
+  color: #475569;
+  font-weight: 700;
+}
+
+#tab-drink-sales .ds-date-input {
+  color: #111827;
+  font-weight: 700;
+}
+
+/* 3-Column Pastel KPI Strip */
+#tab-drink-sales .ds-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin-top: 0.9rem;
+}
+
+#tab-drink-sales .ds-kpi-item {
+  border-radius: 18px;
+  padding: 0.8rem 0.95rem;
+  background: linear-gradient(135deg, #f5f3ff 0%, #fdf2f8 100%);
+  border: 1px solid #e9d5ff;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+#tab-drink-sales .ds-kpi-item.is-blue {
+  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+  border-color: #bae6fd;
+}
+
+#tab-drink-sales .ds-kpi-item.is-green {
+  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+  border-color: #a7f3d0;
+}
+
+#tab-drink-sales .ds-kpi-lbl {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #475569;
+}
+
+#tab-drink-sales .ds-kpi-val {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #6d28d9;
+}
+
+#tab-drink-sales .ds-kpi-item.is-blue .ds-kpi-val {
+  color: #0369a1 !important;
+}
+
+#tab-drink-sales .ds-kpi-item.is-green .ds-kpi-val {
+  color: #047857 !important;
+}
+
+/* Section Cards (Steps 1, 2, Config & History) */
+#tab-drink-sales .ds-section-card {
+  background: #ffffff;
+  border: 1px solid #eef0f6;
+  border-radius: 22px;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
+}
+
+#tab-drink-sales .ds-step-badge {
+  background: #1b1544;
+  color: #ffffff;
+  border-radius: 9999px;
+  font-weight: 800;
+  box-shadow: 0 4px 10px rgba(27, 21, 68, 0.2);
+}
+
+#tab-drink-sales .ds-count-chip {
+  border-radius: 9999px;
+  background: #ede9fe;
+  color: #6d28d9;
+  font-weight: 700;
+  padding: 0.2rem 0.65rem;
+}
+
+#tab-drink-sales .ds-count-chip.is-primary {
+  background: #1b1544;
+  color: #ffffff;
+}
+
+/* Cup Count Cards */
+#tab-drink-sales .ds-cup-count-card {
+  background: #f8f9fd;
+  border: 1px solid #eef0f6;
+  border-radius: 18px;
+  padding: 0.85rem 0.95rem;
+}
+
+#tab-drink-sales .ds-sold-pill {
+  background: #ede9fe;
+  color: #6d28d9;
+  border-radius: 9999px;
+  font-weight: 700;
+}
+
+#tab-drink-sales .ds-rev-pill {
+  background: #e0f2fe;
+  color: #0369a1;
+  border-radius: 9999px;
+  font-weight: 700;
+}
+
+#tab-drink-sales .ds-cup-input-group .form-input {
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+}
+
+#tab-drink-sales .ds-live-summary-bar {
+  background: linear-gradient(135deg, #f5f3ff 0%, #fdf2f8 100%);
+  border: 1px solid #ede9fe;
+  border-radius: 16px;
+  padding: 0.75rem 0.95rem;
+}
+
+/* Calculate & Save Buttons */
+#tab-drink-sales .ds-calc-btn {
+  width: 100%;
+  height: 46px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #b78aff 0%, #8f62f6 100%);
+  box-shadow: 0 8px 22px rgba(143, 98, 246, 0.28);
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+#tab-drink-sales .ds-result-card {
+  background: #ffffff;
+  background-image: radial-gradient(circle at 100% 100%, rgba(52, 211, 153, 0.14) 0%, rgba(167, 139, 250, 0.12) 45%, rgba(255, 255, 255, 0) 75%);
+  border: 1px solid #eef0f6;
+  border-radius: 22px;
+  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.05);
+  padding: 1rem 1.15rem;
+}
+
+#tab-drink-sales .ds-save-btn {
+  background: #1b1544;
+  border-radius: 9999px;
+  box-shadow: 0 6px 18px rgba(27, 21, 68, 0.24);
+  font-weight: 700;
+}
+
+#tab-drink-sales .ds-save-btn:hover {
+  background: #282061;
+}
+
+/* History Filter Pills & Cards */
+#tab-drink-sales .ds-filter-btn,
+#tab-drink-sales .ds-filter-date {
+  border-radius: 9999px;
+  background: #f3f4f8;
+  border: 1px solid #e5e7eb;
+  color: #475569;
+  font-weight: 700;
+}
+
+#tab-drink-sales .ds-filter-btn.active,
+#tab-drink-sales .ds-filter-btn:not(.is-secondary):hover {
+  background: #1b1544;
+  border-color: #1b1544;
+  color: #ffffff;
+}
+
+#tab-drink-sales .ds-history-card,
+#tab-drink-sales .ds-history-item {
+  border-radius: 18px;
+  border: 1px solid #eef0f6;
+  background: #ffffff;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.035);
+}
+
+@media (max-width: 640px) {
+  #tab-drink-sales .ds-header-card {
+    border-radius: 20px;
+    padding: 0.95rem 1rem;
+  }
+
+  #tab-drink-sales .ds-kpi-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+
+  #tab-drink-sales .ds-kpi-item {
+    padding: 0.65rem 0.6rem;
+    border-radius: 16px;
+  }
+
+  #tab-drink-sales .ds-kpi-val {
+    font-size: 0.95rem;
+  }
+
+  #tab-drink-sales .ds-section-card {
+    border-radius: 20px;
+  }
+
+  #tab-drink-sales .ds-cup-count-card {
+    border-radius: 16px;
+  }
+}

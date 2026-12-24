@@ -264,7 +264,8 @@
     pickEnd: '',
     hoverDate: '',
     pickingEnd: false,
-    anchorEl: null
+    anchorEl: null,
+    onApply: null
   };
 
   let backdropEl = null;
@@ -289,6 +290,10 @@
   }
 
   function applyRange(startStr, endStr) {
+    if (typeof state.onApply === 'function') {
+      state.onApply(startStr, endStr);
+      return;
+    }
     const startInput = document.getElementById('stockProfitStartDate');
     const endInput = document.getElementById('stockProfitEndDate');
     if (startInput) startInput.value = startStr;
@@ -490,15 +495,16 @@
     if (closeBtn) closeBtn.addEventListener('click', closeCalendar);
   }
 
-  window.openStockProfitRangeCalendar = function (anchorEl) {
+  window.openDateRangeCalendar = function (anchorEl, initStart, initEnd, onApplyCb) {
     ensureDOM();
-    if (state.open) {
+    if (state.open && state.anchorEl === anchorEl) {
       closeCalendar();
       return;
     }
-    state.anchorEl = anchorEl || document.getElementById('stockProfitRangeTriggerBtn');
-    const sVal = document.getElementById('stockProfitStartDate')?.value || toYMD(new Date());
-    const eVal = document.getElementById('stockProfitEndDate')?.value || sVal;
+    state.anchorEl = anchorEl;
+    state.onApply = typeof onApplyCb === 'function' ? onApplyCb : null;
+    const sVal = initStart || toYMD(new Date());
+    const eVal = initEnd || sVal;
     const base = parseYMD(eVal) || new Date();
     state.viewYear = base.getFullYear();
     state.viewMonth = base.getMonth();
@@ -514,7 +520,141 @@
     positionPopover();
   };
 
+  window.openStockProfitRangeCalendar = function (anchorEl) {
+    const target = anchorEl || document.getElementById('stockProfitRangeTriggerBtn');
+    const sVal = document.getElementById('stockProfitStartDate')?.value || toYMD(new Date());
+    const eVal = document.getElementById('stockProfitEndDate')?.value || sVal;
+    window.openDateRangeCalendar(target, sVal, eVal, null);
+  };
+
   window.addEventListener('resize', () => {
     if (state.open) positionPopover();
   });
+
+  // Drink Sales History: Month ('month') & Custom Date Range ('range') filters
+  if (typeof WaterFlowApp !== 'undefined') {
+    const proto = WaterFlowApp.prototype;
+    const origSetDsFilter = proto.setDsHistoryDateFilter;
+    const origRenderDsHistory = proto.renderDrinkSalesHistory;
+
+    proto.setDsHistoryDateFilter = function (mode) {
+      if (mode === 'month') {
+        this._dsHistoryExtraMode = 'month';
+        const input = document.getElementById('dsHistoryDateFilter');
+        if (input) input.value = '';
+        this.renderDrinkSalesHistory();
+        return;
+      }
+      if (mode === 'range') {
+        const rangeBtn = document.getElementById('btnDsHistoryRangeFilter');
+        const todayStr = this.formatDate(new Date());
+        const sInit = this._dsHistoryRangeStart || todayStr;
+        const eInit = this._dsHistoryRangeEnd || todayStr;
+        window.openDateRangeCalendar(rangeBtn, sInit, eInit, (s, e) => {
+          this._dsHistoryExtraMode = 'range';
+          this._dsHistoryRangeStart = s;
+          this._dsHistoryRangeEnd = e;
+          const input = document.getElementById('dsHistoryDateFilter');
+          if (input) input.value = '';
+          this.renderDrinkSalesHistory();
+        });
+        return;
+      }
+      this._dsHistoryExtraMode = null;
+      if (typeof origSetDsFilter === 'function') {
+        origSetDsFilter.apply(this, arguments);
+      }
+    };
+
+    if (typeof origRenderDsHistory === 'function') {
+      proto.renderDrinkSalesHistory = function () {
+        const dateInput = document.getElementById('dsHistoryDateFilter');
+        const selectedDate = (dateInput?.value || '').trim();
+        if (selectedDate) {
+          this._dsHistoryExtraMode = null;
+        }
+
+        const mode = this._dsHistoryExtraMode;
+        const btnToday = document.getElementById('btnDsHistoryTodayFilter');
+        const btnMonth = document.getElementById('btnDsHistoryMonthFilter');
+        const btnRange = document.getElementById('btnDsHistoryRangeFilter');
+        const btnAll = document.getElementById('btnDsHistoryAllFilter');
+
+        const updateFilterButtons = () => {
+          if (btnMonth) btnMonth.classList.toggle('active', mode === 'month');
+          if (btnRange) {
+            btnRange.classList.toggle('active', mode === 'range');
+            btnRange.textContent = (mode === 'range' && this._dsHistoryRangeStart && this._dsHistoryRangeEnd)
+              ? `${formatShortThai(this._dsHistoryRangeStart)} - ${formatShortThai(this._dsHistoryRangeEnd)}`
+              : 'ช่วงวันที่';
+          }
+          if (btnToday) {
+            const isToday = !mode && selectedDate === this.formatDate(new Date());
+            btnToday.classList.toggle('active', isToday);
+          }
+        };
+
+        if (mode !== 'month' && mode !== 'range') {
+          origRenderDsHistory.apply(this, arguments);
+          updateFilterButtons();
+          return;
+        }
+
+        if (!Array.isArray(this.data.drinkSalesLogs)) {
+          this.data.drinkSalesLogs = [];
+        }
+        const allLogs = this.data.drinkSalesLogs;
+        const todayStr = this.formatDate(new Date());
+        const ym = todayStr.substring(0, 7);
+
+        const filtered = allLogs.filter((l) => {
+          const d = String(l.date || '').substring(0, 10);
+          if (mode === 'month') return d.substring(0, 7) === ym;
+          if (mode === 'range') {
+            return (!this._dsHistoryRangeStart || d >= this._dsHistoryRangeStart) &&
+                   (!this._dsHistoryRangeEnd || d <= this._dsHistoryRangeEnd);
+          }
+          return true;
+        });
+
+        try {
+          this.data.drinkSalesLogs = filtered;
+          origRenderDsHistory.apply(this, arguments);
+        } finally {
+          this.data.drinkSalesLogs = allLogs;
+        }
+
+        // Restore cumulative hero KPI totals across allLogs
+        const sumSold = allLogs.reduce((s, l) => s + (Number(l.totalSold) || 0), 0);
+        const sumRev = allLogs.reduce((s, l) => s + (Number(l.totalRevenue) || 0), 0);
+        const sumProfit = allLogs.reduce((s, l) => s + (Number(l.totalProfit) || 0), 0);
+        const isProfit = sumProfit >= 0;
+        const heroSoldEl = document.getElementById('dsHeroTotalHistorySold');
+        if (heroSoldEl) heroSoldEl.textContent = `${sumSold.toLocaleString()} แก้ว`;
+        const heroRevEl = document.getElementById('dsHeroTotalHistoryRevenue');
+        if (heroRevEl) heroRevEl.textContent = `฿${sumRev.toLocaleString('th-TH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+        const heroProfitEl = document.getElementById('dsHeroTotalHistoryProfit');
+        if (heroProfitEl) {
+          heroProfitEl.textContent = `${isProfit ? '+' : ''}฿${sumProfit.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+          heroProfitEl.classList.toggle('text-green', isProfit);
+          heroProfitEl.classList.toggle('text-danger', !isProfit);
+        }
+
+        const badge = document.getElementById('drinkSalesHistoryCount');
+        if (badge) badge.textContent = `${filtered.length} / ${allLogs.length} รายการ`;
+        if (btnAll) btnAll.style.display = 'inline-flex';
+
+        const titleEl = document.querySelector('#dsHistoryFilteredSummary .ds-hsum-title');
+        if (titleEl) {
+          if (mode === 'month') {
+            const now = new Date();
+            titleEl.textContent = `สรุปเดือนนี้ (${THAI_MONTHS[now.getMonth()]} ${now.getFullYear() + 543})`;
+          } else {
+            titleEl.textContent = `สรุปช่วงวันที่ ${formatShortThai(this._dsHistoryRangeStart)} - ${formatShortThai(this._dsHistoryRangeEnd)}`;
+          }
+        }
+        updateFilterButtons();
+      };
+    }
+  }
 })();

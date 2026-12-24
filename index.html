@@ -2448,6 +2448,14 @@
                   onclick="app.setDsHistoryDateFilter('today')">
                   วันนี้
                 </button>
+                <button type="button" id="btnDsHistoryMonthFilter" class="ds-filter-btn"
+                  onclick="app.setDsHistoryDateFilter('month')">
+                  เดือนนี้
+                </button>
+                <button type="button" id="btnDsHistoryRangeFilter" class="ds-filter-btn"
+                  onclick="app.setDsHistoryDateFilter('range')">
+                  ช่วงวันที่
+                </button>
                 <input type="date" id="dsHistoryDateFilter" class="ds-filter-date"
                   onchange="app.renderDrinkSalesHistory()" title="เลือกวันที่">
                 <button type="button" id="btnDsHistoryAllFilter" class="ds-filter-btn is-secondary"
