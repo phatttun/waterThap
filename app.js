@@ -10291,12 +10291,7 @@ class WaterFlowApp {
     if (kpiValue) kpiValue.textContent = this.formatCurrency(totalValue);
 
     // Update Sidebar Badges
-    const stockAlertBadge = document.getElementById('stockAlertBadge');
     const stockLowCountBadge = document.getElementById('stockLowCountBadge');
-    if (stockAlertBadge) {
-      stockAlertBadge.textContent = `${lowCount} เตือน`;
-      stockAlertBadge.style.display = lowCount > 0 ? 'inline-block' : 'none';
-    }
     if (stockLowCountBadge) {
       stockLowCountBadge.textContent = String(lowCount);
       stockLowCountBadge.style.display = lowCount > 0 ? 'inline-block' : 'none';
