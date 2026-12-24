@@ -385,6 +385,96 @@ class WaterFlowApp {
     return false;
   }
 
+  mergeImportedData(current, imported) {
+    const merged = JSON.parse(JSON.stringify(current || {}));
+    const src = imported || {};
+    const breakdown = {
+      dailySales: 0,
+      expenses: 0,
+      stockItems: 0,
+      stockLogs: 0,
+      recipes: 0,
+      packSellLogs: 0,
+      drinkSalesLogs: 0,
+      savedProducts: 0
+    };
+    let addedCount = 0;
+
+    const norm = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+    const mergeArrayByKey = (field, getKeys) => {
+      if (!Array.isArray(merged[field])) merged[field] = [];
+      const incoming = Array.isArray(src[field]) ? src[field] : [];
+      const seen = new Set();
+      merged[field].forEach(item => {
+        if (!item) return;
+        getKeys(item).forEach(k => { if (k) seen.add(k); });
+      });
+      incoming.forEach(item => {
+        if (!item) return;
+        const keys = getKeys(item).filter(Boolean);
+        const exists = keys.some(k => seen.has(k));
+        if (!exists) {
+          merged[field].push(item);
+          keys.forEach(k => seen.add(k));
+          addedCount++;
+          if (breakdown[field] !== undefined) breakdown[field]++;
+        }
+      });
+    };
+
+    mergeArrayByKey('dailySales', d => [
+      d.id ? `id:${d.id}` : null,
+      d.date ? `date:${String(d.date).substring(0, 10)}` : null
+    ]);
+    merged.dailySales.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+
+    mergeArrayByKey('expenses', e => [
+      e.id ? `id:${e.id}` : null,
+      `sig:${String(e.date || '').substring(0, 10)}|${norm(e.title)}|${Number(e.amount) || 0}`
+    ]);
+    merged.expenses.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+
+    mergeArrayByKey('stockItems', s => [
+      s.id ? `id:${s.id}` : null,
+      s.name ? `name:${norm(s.name)}` : null
+    ]);
+
+    mergeArrayByKey('stockLogs', l => [
+      l.id ? `id:${l.id}` : null,
+      `sig:${String(l.date || '').substring(0, 10)}|${l.time || ''}|${norm(l.itemName)}|${l.actionType || ''}|${Number(l.changeQty) || 0}`
+    ]);
+    merged.stockLogs.sort((a, b) => {
+      const da = `${String(a.date || '').substring(0, 10)} ${a.time || '00:00'}`;
+      const db = `${String(b.date || '').substring(0, 10)} ${b.time || '00:00'}`;
+      return db.localeCompare(da) || ((Number(b.timestamp) || 0) - (Number(a.timestamp) || 0));
+    });
+
+    mergeArrayByKey('recipes', r => [
+      r.id ? `id:${r.id}` : null,
+      r.name ? `name:${norm(r.name)}` : null
+    ]);
+
+    mergeArrayByKey('packSellLogs', p => [
+      p.id ? `id:${p.id}` : null,
+      `sig:${String(p.date || '').substring(0, 10)}|${norm(p.productName)}|${Number(p.qty) || 0}|${Number(p.totalRevenue) || 0}`
+    ]);
+    merged.packSellLogs.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+
+    mergeArrayByKey('drinkSalesLogs', d => [
+      d.id ? `id:${d.id}` : null,
+      d.date ? `date:${String(d.date).substring(0, 10)}` : null
+    ]);
+    merged.drinkSalesLogs.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+
+    mergeArrayByKey('savedProducts', p => [
+      p.id ? `id:${p.id}` : null,
+      p.name ? `name:${norm(p.name)}` : null
+    ]);
+
+    return { merged, addedCount, breakdown };
+  }
+
   // =========================================================================
   // OVERWRITE PROTECTION SYSTEM
   // =========================================================================
@@ -2045,7 +2135,7 @@ class WaterFlowApp {
       });
     }
 
-    // Import Data JSON
+    // Import Data JSON (ผสานเฉพาะข้อมูลที่ยังไม่มี ไม่เขียนทับข้อมูลเดิม)
     const importFileInput = document.getElementById('importFileInput');
     if (importFileInput) {
       importFileInput.addEventListener('change', (e) => {
@@ -2055,36 +2145,35 @@ class WaterFlowApp {
         reader.onload = (event) => {
           try {
             const imported = JSON.parse(event.target.result);
-            if (imported.dailySales || imported.sales) {
+            if (imported.dailySales || imported.sales || imported.stockLogs || imported.expenses || imported.stockItems) {
               // Normalize if old schema
               if (!imported.dailySales && imported.sales) {
                 imported.dailySales = this.migrateOldSales(imported.sales);
               }
-              // OVERWRITE PROTECTION: check if import would cause data loss
-              const doImport = () => {
-                this.data = imported;
-                this._overwriteBypass = true;
-                this.saveData();
-                this._overwriteBypass = false;
-                this.initViews();
-                this.showToast('นำเข้าข้อมูลสำเร็จทั้งหมด!', 'success');
-              };
-              if (this._isDataOverwrite(this.data, imported)) {
-                this._showOverwriteConfirm(this.data, imported, 'นำเข้าไฟล์').then(confirmed => {
-                  if (confirmed) {
-                    doImport();
-                  } else {
-                    this.showToast('ยกเลิกการนำเข้า — ข้อมูลเดิมยังอยู่ครบ', 'warning');
-                  }
-                });
+              const { merged, addedCount, breakdown } = this.mergeImportedData(this.data, imported);
+              if (addedCount === 0) {
+                this.showToast('ข้อมูลในไฟล์นี้มีอยู่ในระบบครบแล้ว (ไม่พบข้อมูลใหม่ที่ต้องเพิ่ม)', 'info');
               } else {
-                doImport();
+                this.data = merged;
+                this.saveData();
+                this.initViews();
+                const parts = [];
+                if (breakdown.dailySales) parts.push(`ยอดขาย ${breakdown.dailySales} วัน`);
+                if (breakdown.expenses) parts.push(`บิลซื้อ ${breakdown.expenses} รายการ`);
+                if (breakdown.stockLogs) parts.push(`ประวัติสต๊อก ${breakdown.stockLogs} รายการ`);
+                if (breakdown.stockItems) parts.push(`สินค้า ${breakdown.stockItems} รายการ`);
+                if (breakdown.drinkSalesLogs) parts.push(`น้ำชง ${breakdown.drinkSalesLogs} รายการ`);
+                if (breakdown.packSellLogs) parts.push(`แพ็คขาย ${breakdown.packSellLogs} รายการ`);
+                const detailStr = parts.length > 0 ? ` (${parts.join(', ')})` : '';
+                this.showToast(`เพิ่มข้อมูลที่ยังไม่มีสำเร็จ ${addedCount} รายการ${detailStr} — ข้อมูลเดิมยังอยู่ครบ!`, 'success');
               }
             } else {
               this.showToast('ไฟล์ข้อมูลไม่ถูกต้องตามโครงสร้างระบบ', 'error');
             }
           } catch (err) {
             this.showToast('เกิดข้อผิดพลาดในการอ่านไฟล์ JSON', 'error');
+          } finally {
+            e.target.value = '';
           }
         };
         reader.readAsText(file);
