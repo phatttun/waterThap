@@ -10468,6 +10468,23 @@ class WaterFlowApp {
               <div style="width:100%; height:4px; background:#e2e8f0; border-radius:2px; overflow:hidden;">
                 <div style="width:${Math.max(8, ratioPct)}%; height:100%; background:${isLow ? '#ef4444' : '#10b981'}; border-radius:2px;"></div>
               </div>
+              <!-- Quick sold/deduct input -->
+              <div style="display:flex; align-items:center; gap:3px; width:100%; margin-top:2px;">
+                <input type="number"
+                       id="quickDeductInput_${item.id}"
+                       min="0.01"
+                       step="any"
+                       placeholder="ขาย/ใช้ไป..."
+                       onkeydown="if(event.key==='Enter'){event.preventDefault(); app.quickDeductStock('${item.id}');}"
+                       title="กรอกจำนวนที่ขายไปหรือใช้ไป แล้วกด Enter หรือปุ่ม หัก"
+                       style="width:100%; min-width:0; height:24px; font-size:0.72rem; padding:0 5px; border:1px solid #cbd5e1; border-radius:4px; text-align:center; background:#ffffff;">
+                <button type="button"
+                        onclick="app.quickDeductStock('${item.id}')"
+                        title="หักยอดตามจำนวนที่กรอก"
+                        style="height:24px; padding:0 7px; font-size:0.7rem; font-weight:700; background:#ef4444; color:#ffffff; border:none; border-radius:4px; cursor:pointer; white-space:nowrap; flex-shrink:0;">
+                  หัก
+                </button>
+              </div>
             </div>
           </td>
           
@@ -10888,6 +10905,26 @@ class WaterFlowApp {
     if (oldQty === newQty) return;
 
     // เมื่อกดปุ่ม - เรียก setExactStockQty เพื่อตัดสต๊อกและคิดกำไรอัตโนมัติทันที โดยไม่ต้องมี popup หรือกดยืนยัน
+    this.setExactStockQty(itemId, newQty);
+  }
+
+  quickDeductStock(itemId) {
+    const input = document.getElementById(`quickDeductInput_${itemId}`);
+    if (!input) return;
+    const deductQty = parseFloat(input.value);
+    if (isNaN(deductQty) || deductQty <= 0) {
+      this.showToast('กรุณากรอกจำนวนที่ขายไปหรือใช้ไปให้มากกว่า 0', 'error');
+      input.focus();
+      return;
+    }
+
+    const item = (this.data.stockItems || []).find(x => x.id === itemId);
+    if (!item) return;
+
+    this.ensureStockLots(item);
+    const currentQty = Number(item.qty) || 0;
+    const newQty = Math.max(0, parseFloat((currentQty - deductQty).toFixed(4)));
+    input.value = '';
     this.setExactStockQty(itemId, newQty);
   }
 
@@ -14185,6 +14222,7 @@ class WaterFlowApp {
                 <div style="display:flex; align-items:center; gap:0.35rem; margin-bottom:0.3rem; flex-wrap:wrap;">
                   <span class="pill-tag blue-tag" style="font-size:0.7rem;">${catLabel}</span>
                   ${item.crateBottles > 1 ? `<span class="pill-tag blue-tag" style="font-size:0.7rem; font-weight:700;">📦 บรรจุ ${item.crateBottles} ${this.escapeHtml(unit)}/${this.escapeHtml(item.rawUnit || 'ลัง')}</span>` : ''}
+                  ${item.netWeight ? `<span class="pill-tag" style="font-size:0.7rem; padding:0.1rem 0.45rem; background:#f1f5f9; color:#475569; font-weight:600;">⚖️ ${item.netWeight} ${this.escapeHtml(item.netUnit || 'g')}</span>` : ''}
                   ${supplierBadgeHtml}
                 </div>
                 <div class="low-stock-item-name">${this.escapeHtml(item.name)}</div>
