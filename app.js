@@ -1941,7 +1941,11 @@ class WaterFlowApp {
     bindSortToggle('dailySalesSortOrder', () => this.renderDailyHistoryTable());
     bindSortToggle('expenseSortOrder', () => this.renderExpenses());
     bindSortToggle('recipeSortOrder', () => this.renderRecipes());
-    bindSortToggle('stockSortOrder', () => this.renderStock());
+    bindSortToggle('stockSortOrder', () => {
+      this.stockTableSort = null;
+      this.updateStockTableSortIcons();
+      this.renderStock();
+    });
 
     // Modal Close
     document.querySelectorAll('[data-close]').forEach(btn => {
@@ -10150,6 +10154,35 @@ class WaterFlowApp {
     };
   }
 
+  toggleStockTableSort(key) {
+    if (!this.stockTableSort || this.stockTableSort.key !== key) {
+      const defaultDir = (key === 'unitCost' || key === 'totalValue') ? 'desc' : 'asc';
+      this.stockTableSort = { key, dir: defaultDir };
+    } else {
+      this.stockTableSort.dir = this.stockTableSort.dir === 'asc' ? 'desc' : 'asc';
+    }
+    this.updateStockTableSortIcons();
+    this.renderStock();
+  }
+
+  updateStockTableSortIcons() {
+    const keys = ['status', 'category', 'unitCost', 'totalValue'];
+    const active = this.stockTableSort || {};
+    keys.forEach(k => {
+      const el = document.getElementById(`stockSortIcon_${k}`);
+      if (!el) return;
+      if (active.key === k) {
+        el.textContent = active.dir === 'asc' ? '▲' : '▼';
+        el.style.opacity = '1';
+        el.style.color = 'var(--primary)';
+      } else {
+        el.textContent = '⇅';
+        el.style.opacity = '0.45';
+        el.style.color = '';
+      }
+    });
+  }
+
   renderStock() {
     this.getSelectedStockActionDate();
     const list = this.data.stockItems || [];
@@ -10166,7 +10199,7 @@ class WaterFlowApp {
       const qty = Number(item.qty) || 0;
       const minQty = Number(item.minQty) || 0;
       const isOutOfStock = qty <= 0;
-      const isLow = (minQty > 0 && qty <= minQty) || isOutOfStock;
+      const isLow = minQty > 0 && (qty <= minQty || isOutOfStock);
 
       if (isOutOfStock) {
         outOfStockCount++;
@@ -10232,10 +10265,14 @@ class WaterFlowApp {
     }
 
     // Update Filter labels
+    const activeLowCount = activeList.filter(item => {
+      const m = Number(item.minQty) || 0;
+      return m > 0 && (Number(item.qty) || 0) <= m;
+    }).length;
     const tabFilterAllText = document.getElementById('tabFilterAllText');
     const tabFilterLowText = document.getElementById('tabFilterLowText');
     if (tabFilterAllText) tabFilterAllText.textContent = `มีสต๊อก (${activeList.length})`;
-    if (tabFilterLowText) tabFilterLowText.textContent = `⚠️ เตือนซื้อ (${lowCount})`;
+    if (tabFilterLowText) tabFilterLowText.textContent = `⚠️ ใกล้หมด (${activeLowCount})`;
 
     // อัปเดตสรุปยอดจ่ายรวมแยกตามหมวดหมู่ในหน้าสต๊อก
     this.renderStockExpenseSummary();
@@ -10268,10 +10305,52 @@ class WaterFlowApp {
       return;
     }
 
-    // Sort according to stockSortOrder (default: newest) among active stock items
+    // Ensure FIFO lots are synced before sorting & rendering
+    activeList.forEach(item => this.ensureStockLots(item));
+
+    // Sort according to column header sort (if active) or stockSortOrder (default: newest)
     const stockSortEl = document.getElementById('stockSortOrder');
     const stockSort = stockSortEl?.dataset?.order || stockSortEl?.value || 'newest';
+    const colSort = this.stockTableSort;
+    const catLabelMap = {
+      INGREDIENT: 'วัตถุดิบชง',
+      PACKAGING: 'บรรจุภัณฑ์',
+      FRIDGE_DRINK: 'น้ำขายในตู้',
+      STOCK: 'สำเร็จรูป/ลัง',
+      PACK_SELL: 'แพ็คขาย'
+    };
+
     const sorted = [...activeList].sort((a, b) => {
+      if (colSort && colSort.key) {
+        const mult = colSort.dir === 'asc' ? 1 : -1;
+        if (colSort.key === 'status') {
+          const getPriority = (it) => {
+            const m = Number(it.minQty) || 0;
+            return (m > 0 && Number(it.qty) <= m) ? 0 : (m > 0 ? 1 : 2);
+          };
+          const diff = getPriority(a) - getPriority(b);
+          if (diff !== 0) return diff * mult;
+          return String(a.name || '').localeCompare(String(b.name || ''), 'th');
+        }
+        if (colSort.key === 'category') {
+          const ca = catLabelMap[a.category] || 'อื่นๆ';
+          const cb = catLabelMap[b.category] || 'อื่นๆ';
+          const diff = ca.localeCompare(cb, 'th');
+          if (diff !== 0) return diff * mult;
+          return String(a.name || '').localeCompare(String(b.name || ''), 'th');
+        }
+        if (colSort.key === 'unitCost') {
+          const diff = (Number(a.unitCost) || 0) - (Number(b.unitCost) || 0);
+          if (Math.abs(diff) > 1e-6) return diff * mult;
+          return String(a.name || '').localeCompare(String(b.name || ''), 'th');
+        }
+        if (colSort.key === 'totalValue') {
+          const diff = this.getStockItemTotalValue(a) - this.getStockItemTotalValue(b);
+          if (Math.abs(diff) > 1e-6) return diff * mult;
+          return String(a.name || '').localeCompare(String(b.name || ''), 'th');
+        }
+      }
+
       const idA = String(a.id || '');
       const idB = String(b.id || '');
       const aMin = Number(a.minQty) || 0;
@@ -13815,15 +13894,20 @@ class WaterFlowApp {
       this.currentLowStockCategoryFilter = 'ALL';
     }
 
-    // รวมรายการที่วิกฤต:
-    // 1. สต๊อกเหลือ 0 หรือติดลบ (หมดสต๊อกเกลี้ยงร้าน ย้ายมาจากหน้าสต๊อกหลัก)
-    // 2. มี minQty > 0 และ qty <= minQty (ใกล้หมดต่ำกว่าเกณฑ์)
+    // รวมรายการที่วิกฤต (เฉพาะรายการที่ตั้งเตือนซื้อ minQty > 0 เท่านั้น):
+    // สินค้าที่ผู้ใช้ตั้ง "ไม่เตือน" (minQty === 0) จะไม่แสดงในทั้งหมด แต่ไปแสดงในตัวกรอง "สินค้าไม่เตือนซื้อ" เท่านั้น
     const lowItems = list.filter(item => {
       const qty = Number(item.qty) || 0;
       const min = Number(item.minQty) || 0;
-      const isOutOfStock = qty <= 0;
-      const isLow = (min > 0 && qty <= min) || isOutOfStock;
-      return isLow;
+      return min > 0 && qty <= min;
+    });
+
+    const noAlertItems = list.filter(item => (Number(item.minQty) || 0) === 0);
+    noAlertItems.sort((a, b) => {
+      const aZero = (Number(a.qty) || 0) <= 0 ? 0 : 1;
+      const bZero = (Number(b.qty) || 0) <= 0 ? 0 : 1;
+      if (aZero !== bZero) return aZero - bZero;
+      return String(a.name || '').localeCompare(String(b.name || ''), 'th');
     });
 
     // เรียงลำดับ: สินค้าที่เหลือ 0 (หมดเกลี้ยง) ขึ้นมาก่อนเป็นลำดับแรกสุด
@@ -13933,8 +14017,9 @@ class WaterFlowApp {
       searchClearBtn.style.display = searchQuery ? 'block' : 'none';
     }
 
-    let displayedItems = [...lowItems];
-    if (this.currentLowStockCategoryFilter && this.currentLowStockCategoryFilter !== 'ALL') {
+    const isNoAlertTab = this.currentLowStockCategoryFilter === 'NO_ALERT';
+    let displayedItems = isNoAlertTab ? [...noAlertItems] : [...lowItems];
+    if (!isNoAlertTab && this.currentLowStockCategoryFilter && this.currentLowStockCategoryFilter !== 'ALL') {
       displayedItems = displayedItems.filter(item => item.category === this.currentLowStockCategoryFilter);
     }
 
@@ -13999,7 +14084,7 @@ class WaterFlowApp {
       btnCopy.onclick = () => this.copyShoppingListToClipboard(displayedItems, supplierMap);
     }
 
-    if (lowItems.length === 0) {
+    if (lowItems.length === 0 && !isNoAlertTab) {
       container.innerHTML = `
         <div style="grid-column: 1 / -1; text-align: center; padding: 3rem 1.5rem; background: #f0fdf4; border: 1.5px dashed #86efac; border-radius: var(--radius-md);">
           <div style="font-size: 2.5rem; margin-bottom: 0.5rem;">🎉</div>
@@ -14104,18 +14189,20 @@ class WaterFlowApp {
                 </div>
                 <div class="low-stock-item-name">${this.escapeHtml(item.name)}</div>
               </div>
-              <div class="low-stock-badge-critical" style="${isOutOfStock ? 'background:#dc2626; color:#ffffff; font-weight:800;' : ''}">
-                <i data-lucide="${isOutOfStock ? 'x-circle' : 'alert-triangle'}" style="width:13px;height:13px;"></i>
-                <span>${isOutOfStock ? '🚨 หมดสต๊อก (เหลือ 0)' : '⚠️ ใกล้หมด'}</span>
+              <div class="low-stock-badge-critical" style="${minQty === 0 ? 'background:#f1f5f9; color:#475569; border-color:#cbd5e1;' : (isOutOfStock ? 'background:#dc2626; color:#ffffff; font-weight:800;' : '')}">
+                <i data-lucide="${minQty === 0 ? 'bell-off' : (isOutOfStock ? 'x-circle' : 'alert-triangle')}" style="width:13px;height:13px;"></i>
+                <span>${minQty === 0 ? (isOutOfStock ? '🚫 ไม่เตือนซื้อ (หมดสต๊อก)' : '🚫 ไม่เตือนซื้อ') : (isOutOfStock ? '🚨 หมดสต๊อก (เหลือ 0)' : '⚠️ ใกล้หมด')}</span>
               </div>
             </div>
 
             <!-- Visual Stock Meter -->
             <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.8rem; margin-top:0.4rem;">
               <span class="text-muted">ระดับสต๊อกปัจจุบัน:</span>
-              ${isOutOfStock
-          ? `<span class="font-bold" style="color:#dc2626; background:#fee2e2; padding:0.12rem 0.5rem; border-radius:4px; font-size:0.85rem;">🚨 หมดสต๊อก (0 ${this.escapeHtml(unit)})</span>`
-          : `<span class="font-bold text-danger">${currentQty} / ${minQty} ${this.escapeHtml(unit)}</span>`
+              ${minQty === 0
+          ? `<span class="font-bold" style="color:#475569; background:#f1f5f9; padding:0.12rem 0.5rem; border-radius:4px; font-size:0.82rem;">คงเหลือ ${currentQty} ${this.escapeHtml(unit)} (ไม่เตือน)</span>`
+          : (isOutOfStock
+            ? `<span class="font-bold" style="color:#dc2626; background:#fee2e2; padding:0.12rem 0.5rem; border-radius:4px; font-size:0.85rem;">🚨 หมดสต๊อก (0 ${this.escapeHtml(unit)})</span>`
+            : `<span class="font-bold text-danger">${currentQty} / ${minQty} ${this.escapeHtml(unit)}</span>`)
         }
             </div>
             <div class="low-stock-meter">

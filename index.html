@@ -1485,7 +1485,7 @@
               </label>
               <label class="stk-filter-tab stk-filter-warn">
                 <input type="radio" name="stockSubFilter" value="low">
-                <span id="tabFilterLowText">⚠️ เตือนซื้อ (0)</span>
+                <span id="tabFilterLowText">⚠️ ใกล้หมด (0)</span>
               </label>
               <label class="stk-filter-tab">
                 <input type="radio" name="stockSubFilter" value="INGREDIENT">
@@ -1550,12 +1550,12 @@
               <table class="fastwork-table stock-redesigned-table">
                 <thead>
                   <tr>
-                    <th style="width:100px;">สถานะ</th>
+                    <th style="width:105px; cursor:pointer; user-select:none;" onclick="app.toggleStockTableSort('status')" title="คลิกเพื่อเรียงตามสถานะ">สถานะ <span id="stockSortIcon_status" style="font-size:0.72rem; opacity:0.5;">⇅</span></th>
                     <th>สินค้า / วัตถุดิบ</th>
-                    <th style="width:120px;">หมวดหมู่</th>
+                    <th style="width:125px; cursor:pointer; user-select:none;" onclick="app.toggleStockTableSort('category')" title="คลิกเพื่อเรียงตามหมวดหมู่">หมวดหมู่ <span id="stockSortIcon_category" style="font-size:0.72rem; opacity:0.5;">⇅</span></th>
                     <th style="width:170px; text-align:center;">ปรับยอด (+ / -)</th>
-                    <th style="width:110px;">ต้นทุน/หน่วย</th>
-                    <th style="width:120px;">มูลค่าคงคลัง</th>
+                    <th style="width:118px; cursor:pointer; user-select:none;" onclick="app.toggleStockTableSort('unitCost')" title="คลิกเพื่อเรียงตามต้นทุน/หน่วย">ต้นทุน/หน่วย <span id="stockSortIcon_unitCost" style="font-size:0.72rem; opacity:0.5;">⇅</span></th>
+                    <th style="width:128px; cursor:pointer; user-select:none;" onclick="app.toggleStockTableSort('totalValue')" title="คลิกเพื่อเรียงตามมูลค่าคงคลัง">มูลค่าคงคลัง <span id="stockSortIcon_totalValue" style="font-size:0.72rem; opacity:0.5;">⇅</span></th>
                     <th class="text-center" style="width:120px;">จัดการ</th>
                   </tr>
                 </thead>
@@ -1719,6 +1719,10 @@
             <button type="button" class="figma-pill-filter" data-cat="PACK_SELL"
               onclick="app.setLowStockCategoryFilter('PACK_SELL')">
               <span>📦 ของแพ็คขาย</span>
+            </button>
+            <button type="button" class="figma-pill-filter" data-cat="NO_ALERT"
+              onclick="app.setLowStockCategoryFilter('NO_ALERT')">
+              <span>🚫 สินค้าไม่เตือนซื้อ</span>
             </button>
           </div>
           <div class="card-body p-3">
