@@ -10668,10 +10668,6 @@ class WaterFlowApp {
     };
 
     this.data.stockLogs.unshift(logEntry);
-    // Keep last 150 log entries to keep storage clean
-    if (this.data.stockLogs.length > 150) {
-      this.data.stockLogs = this.data.stockLogs.slice(0, 150);
-    }
   }
 
   getSelectedStockActionDate() {
