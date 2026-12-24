@@ -10477,11 +10477,11 @@ class WaterFlowApp {
                        placeholder="ขาย/ใช้ไป..."
                        onkeydown="if(event.key==='Enter'){event.preventDefault(); app.quickDeductStock('${item.id}');}"
                        title="กรอกจำนวนที่ขายไปหรือใช้ไป แล้วกด Enter หรือปุ่ม หัก"
-                       style="width:100%; min-width:0; height:24px; font-size:0.72rem; padding:0 5px; border:1px solid #cbd5e1; border-radius:4px; text-align:center; background:#ffffff;">
+                       style="width:100%; min-width:0; height:28px; font-size:16px; padding:0 5px; border:1px solid #cbd5e1; border-radius:4px; text-align:center; background:#ffffff;">
                 <button type="button"
                         onclick="app.quickDeductStock('${item.id}')"
                         title="หักยอดตามจำนวนที่กรอก"
-                        style="height:24px; padding:0 7px; font-size:0.7rem; font-weight:700; background:#ef4444; color:#ffffff; border:none; border-radius:4px; cursor:pointer; white-space:nowrap; flex-shrink:0;">
+                        style="height:28px; padding:0 7px; font-size:0.75rem; font-weight:700; background:#ef4444; color:#ffffff; border:none; border-radius:4px; cursor:pointer; white-space:nowrap; flex-shrink:0;">
                   หัก
                 </button>
               </div>
