@@ -116,8 +116,82 @@
     if (mobileNavLowDot) {
       mobileNavLowDot.style.display = hasLow ? 'block' : 'none';
     }
+    enhanceStockLotBadges.call(this);
     sanitizeContainerDecimals('tab-stock');
   };
+
+  function enhanceStockLotBadges() {
+    const tbody = document.getElementById('stockTableBody');
+    if (!tbody || !this.data || !Array.isArray(this.data.stockItems)) return;
+    const itemMap = new Map(this.data.stockItems.map(it => [String(it.id), it]));
+
+    tbody.querySelectorAll('tr').forEach(tr => {
+      const qtyInp = tr.querySelector('.stock-qty-input');
+      if (!qtyInp) return;
+      const oc = qtyInp.getAttribute('onchange') || '';
+      const m = oc.match(/setExactStockQty\('([^']+)'/);
+      if (!m) return;
+      const item = itemMap.get(m[1]);
+      if (!item || !Array.isArray(item.lots)) return;
+
+      const activeLots = item.lots.filter(l => (Number(l.qty) || 0) > 1e-6);
+      if (activeLots.length <= 1) return;
+
+      // Update ต้นทุน/หน่วย sub-label from "ล็อตเก่าสุด (N ล็อต)" to "ล็อต 1"
+      const costCell = tr.querySelector('td:nth-child(5)');
+      if (costCell) {
+        costCell.querySelectorAll('.text-muted').forEach(el => {
+          if (el.textContent && el.textContent.includes('ล็อตเก่าสุด')) {
+            el.textContent = 'ล็อต 1';
+          }
+        });
+      }
+
+      // Find the innermost lot pills wrapper rendered by app.js (direct child span contains 'ล็อต 1 (ออกก่อน):')
+      const lotContainer = Array.from(tr.querySelectorAll('td:nth-child(2) div')).find(div =>
+        Array.from(div.children).some(ch => ch.tagName === 'SPAN' && ch.textContent.includes('ล็อต 1 (ออกก่อน):'))
+      );
+      if (!lotContainer) return;
+
+      const unit = this.escapeHtml(item.unit || 'หน่วย');
+      lotContainer.className = 'stk-lots-list';
+      lotContainer.removeAttribute('style');
+      lotContainer.innerHTML = activeLots.map((lot, idx) => {
+        const isFirst = idx === 0;
+        const qtyStr = parseFloat((Number(lot.qty) || 0).toFixed(2));
+        const costStr = this.formatUnitCost(lot.unitCost);
+        let datePart = '';
+        if (lot.date) {
+          const ymdStr = String(lot.date).substring(0, 10);
+          const mDate = ymdStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+          if (mDate) {
+            const monthsShort = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+            const beShort = String(Number(mDate[1]) + 543).slice(-2);
+            datePart = `${Number(mDate[3])} ${monthsShort[Number(mDate[2]) - 1] || ''} ${beShort}`;
+          } else {
+            datePart = this.formatThaiDate(lot.date);
+          }
+        }
+        const supInfo = lot.supplier ? this.parseSupplier(lot.supplier) : null;
+        const supText = supInfo ? this.escapeHtml(supInfo.name || lot.supplier) : '';
+        const noteText = (lot.note && !lot.note.startsWith('รับเข้าจาก')) ? this.escapeHtml(lot.note) : '';
+
+        const metaParts = [datePart, supText, noteText].filter(Boolean);
+        const metaHtml = metaParts.length > 0
+          ? `<span class="stk-lot-meta">${metaParts.join(' · ')}</span>`
+          : '';
+
+        return `
+          <div class="stk-lot-row ${isFirst ? 'is-first' : ''}">
+            <span class="stk-lot-dot" aria-hidden="true"></span>
+            <span class="stk-lot-tag">${isFirst ? 'ล็อต 1 (ออกก่อน)' : `ล็อต ${idx + 1}`}</span>
+            <span class="stk-lot-qty">${qtyStr} ${unit} <span class="stk-lot-sep">@</span> ฿${costStr}</span>
+            ${metaHtml}
+          </div>
+        `;
+      }).join('');
+    });
+  }
 
   function sanitizeContainerDecimals(containerId) {
     const root = document.getElementById(containerId);
@@ -166,6 +240,102 @@
         });
       }
     };
+  }
+  // Guard direct stock qty input: if user enters a higher qty than current stock,
+  // revert input to current qty and open the Quick Restock popup instead of silently adding stock.
+  if (typeof WaterFlowApp !== 'undefined') {
+    const proto = WaterFlowApp.prototype;
+    const origSetExact = proto.setExactStockQty;
+    if (typeof origSetExact === 'function') {
+      proto.setExactStockQty = function (itemId, val) {
+        const item = (this.data && this.data.stockItems || []).find(x => x.id === itemId);
+        if (item) {
+          let parsed = parseFloat(val);
+          if (isNaN(parsed) || parsed < 0) parsed = 0;
+          const oldQty = Number(item.qty) || 0;
+          const diff = parseFloat((parsed - oldQty).toFixed(4));
+          if (diff > 1e-6 && typeof this.openQuickRestockModal === 'function') {
+            document.querySelectorAll('#stockTableBody .stock-qty-input').forEach(inp => {
+              const oc = inp.getAttribute('onchange') || '';
+              if (oc.includes(`'${itemId}'`) || oc.includes(`"${itemId}"`)) {
+                inp.value = oldQty;
+              }
+            });
+            this.openQuickRestockModal(itemId, diff);
+            return;
+          }
+        }
+        return origSetExact.apply(this, arguments);
+      };
+    }
+
+    const origOpenQuickRestock = proto.openQuickRestockModal;
+    if (typeof origOpenQuickRestock === 'function') {
+      proto.openQuickRestockModal = function (itemId, defaultAddQty) {
+        origOpenQuickRestock.apply(this, arguments);
+        const item = (this.data && this.data.stockItems || []).find(x => x.id === itemId);
+        if (!item) return;
+
+        const catNames = {
+          INGREDIENT: 'วัตถุดิบชง',
+          PACKAGING: 'บรรจุภัณฑ์',
+          FRIDGE_DRINK: 'น้ำในตู้',
+          STOCK: 'ยกลัง/สำเร็จรูป',
+          PACK_SELL: 'ของแพ็คขาย',
+          OTHER: 'อื่นๆ'
+        };
+        const subEl = document.getElementById('quickRestockItemSub');
+        if (subEl) {
+          subEl.textContent = `หมวด: ${catNames[item.category] || item.category || 'ทั่วไป'}`;
+        }
+
+        const unit = item.unit || 'หน่วย';
+        const currentQty = Number(item.qty) || 0;
+        const crateBottles = Number(item.crateBottles) || 1;
+        const rawUnit = item.rawUnit || 'แพ็ค';
+        const isBulk = crateBottles > 1;
+
+        const qtyLabelEl = document.getElementById('quickRestockCurrentQtyLabel');
+        if (qtyLabelEl) {
+          qtyLabelEl.textContent = `${parseFloat(currentQty.toFixed(2))} ${unit}`;
+        }
+
+        const packTitleEl = document.getElementById('quickRestockPackTitleLabel');
+        const packInfoEl = document.getElementById('quickRestockPackInfoLabel');
+        if (packTitleEl) {
+          packTitleEl.textContent = isBulk ? 'หน่วยบรรจุ:' : 'หน่วยนับ:';
+        }
+        if (packInfoEl) {
+          packInfoEl.textContent = isBulk ? `${crateBottles} ${unit} / ${rawUnit}` : `1 ${unit}`;
+        }
+
+        const cleanRestockPreview = () => {
+          const totalQtyEl = document.getElementById('quickRestockTotalQtyPreview');
+          if (totalQtyEl && totalQtyEl.textContent.includes('(~')) {
+            totalQtyEl.textContent = totalQtyEl.textContent.replace(/\s*\(~[^)]*\)/, '').trim();
+          }
+          const diffEl = document.getElementById('quickRestockDiffLabel');
+          if (diffEl && diffEl.textContent) {
+            diffEl.textContent = diffEl.textContent
+              .replace(/\s*•\s*FIFO:.*$/, '')
+              .replace(/\((฿[^)]+)\)/g, '$1')
+              .trim();
+          }
+        };
+
+        cleanRestockPreview();
+        const addInput = document.getElementById('quickRestockAddQty');
+        const priceInput = document.getElementById('quickRestockNewPrice');
+        if (addInput && !addInput._cleanPreviewBound) {
+          addInput._cleanPreviewBound = true;
+          addInput.addEventListener('input', () => setTimeout(cleanRestockPreview, 0));
+        }
+        if (priceInput && !priceInput._cleanPreviewBound) {
+          priceInput._cleanPreviewBound = true;
+          priceInput.addEventListener('input', () => setTimeout(cleanRestockPreview, 0));
+        }
+      };
+    }
   }
 })();
 

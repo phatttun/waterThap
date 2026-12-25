@@ -19712,3 +19712,67 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ==========================================================
+   STOCK FIFO LOT ROWS (Minimal Clean Inline Timeline, No Cards)
+   ========================================================== */
+.stk-lots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-top: 0.45rem;
+  padding-left: 0.55rem;
+  border-left: 2px solid #e9ecf4;
+}
+
+.stk-lot-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.22rem 0.45rem;
+  padding: 0.12rem 0;
+  font-size: 0.74rem;
+  color: #64748b;
+  line-height: 1.4;
+}
+
+.stk-lot-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #cbd5e1;
+  align-self: center;
+  flex-shrink: 0;
+}
+
+.stk-lot-row.is-first .stk-lot-dot {
+  background: #f59e0b;
+}
+
+.stk-lot-tag {
+  font-weight: 700;
+  color: #475569;
+  font-size: 0.72rem;
+}
+
+.stk-lot-row.is-first .stk-lot-tag {
+  color: #b45309;
+}
+
+.stk-lot-qty {
+  font-weight: 700;
+  color: #111827;
+  font-variant-numeric: tabular-nums;
+}
+
+.stk-lot-sep {
+  font-weight: 500;
+  color: #94a3b8;
+}
+
+.stk-lot-meta {
+  font-size: 0.71rem;
+  color: #64748b;
+  font-weight: 500;
+}
