@@ -224,10 +224,112 @@
           renderTodaySales: 'tab-today'
         };
         sanitizeContainerDecimals(tabMap[fnName]);
+        if (fnName === 'renderExpenses') {
+          document.querySelectorAll('#tab-expenses .text-muted').forEach(el => {
+            if (el.textContent && el.textContent.trim() === 'ต้นทุนเฉลี่ย') {
+              el.textContent = 'ต้นทุนล็อต 1 (FIFO)';
+            }
+          });
+        }
         return res;
       };
     }
   });
+
+  // FIFO Lot 1 sync for:
+  // 1) Expense Group History Modal label ("ต้นทุนเฉลี่ย" -> "ต้นทุนล็อต 1 (FIFO)")
+  // 2) Recipe Expense Picker ("เลือกจากบันทึกค่าใช้จ่าย & วัตถุดิบ") -> use active FIFO Lot 1 cost
+  // 3) Recipe Ingredient row applySelectedExpense -> fill packPrice from FIFO Lot 1
+  const findStockMatchForExp = (appInst, exp) => {
+    if (!appInst || !exp || !appInst.data || !Array.isArray(appInst.data.stockItems)) return null;
+    const normTitle = appInst.normalizeProductName(exp.title || '');
+    const matched = appInst.data.stockItems.find(s => {
+      if (!s || !s.name) return false;
+      if (exp.stockItemId && String(s.id) === String(exp.stockItemId)) return true;
+      return appInst.normalizeProductName(s.name) === normTitle;
+    });
+    if (!matched) return null;
+    const activeLots = appInst.ensureStockLots(matched);
+    return { stockItem: matched, activeLots, lot1: activeLots[0] || null };
+  };
+
+  const origOpenExpGroupHist = proto.openExpenseGroupHistoryModal;
+  if (typeof origOpenExpGroupHist === 'function') {
+    proto.openExpenseGroupHistoryModal = function () {
+      const res = origOpenExpGroupHist.apply(this, arguments);
+      document.querySelectorAll('#expenseGroupHistoryModal .egh-kpi-lbl').forEach(el => {
+        if (el.textContent && el.textContent.includes('ต้นทุนเฉลี่ย')) {
+          el.innerHTML = el.innerHTML.replace('ต้นทุนเฉลี่ย', 'ต้นทุนล็อต 1 (FIFO)');
+        }
+      });
+      return res;
+    };
+  }
+
+  const origRenderRecipePicker = proto.renderRecipeExpensePickerList;
+  if (typeof origRenderRecipePicker === 'function') {
+    proto.renderRecipeExpensePickerList = function () {
+      const res = origRenderRecipePicker.apply(this, arguments);
+      const listEl = document.getElementById('recipeExpensePickerList');
+      if (!listEl) return res;
+
+      listEl.querySelectorAll('[onclick*="selectRecipeExpenseFromPicker"]').forEach(card => {
+        const oc = card.getAttribute('onclick') || '';
+        const m = oc.match(/selectRecipeExpenseFromPicker\('([^']+)'\)/);
+        if (!m) return;
+        const expObj = (this.data.expenses || []).find(e => e && String(e.id) === m[1]);
+        if (!expObj) return;
+        const info = findStockMatchForExp(this, expObj);
+        if (!info || !info.lot1) return;
+
+        const { stockItem, activeLots, lot1 } = info;
+        const unit = stockItem.unit || expObj.packUnit || 'หน่วย';
+        const nw = Number(expObj.netWeight) || Number(stockItem.netWeight) || 0;
+        const nu = expObj.netUnit || stockItem.netUnit || 'g';
+        const nwText = nw > 0 ? ` (${nw} ${nu})` : '';
+        const lotCountText = activeLots.length > 1 ? ` · มี ${activeLots.length} ล็อต` : '';
+        const qtyStr = parseFloat((Number(lot1.qty) || 0).toFixed(2));
+        const costStr = this.formatUnitCost(lot1.unitCost);
+
+        const specSpan = card.querySelector('span[style*="color:var(--primary)"]');
+        if (specSpan) {
+          specSpan.textContent = `ล็อต 1 (FIFO): ${unit}ละ ฿${costStr}${nwText} · เหลือ ${qtyStr} ${unit}${lotCountText}`;
+        }
+      });
+      return res;
+    };
+  }
+
+  const origAddIngRow = proto.addIngredientRowToModal;
+  if (typeof origAddIngRow === 'function') {
+    proto.addIngredientRowToModal = function () {
+      const res = origAddIngRow.apply(this, arguments);
+      const container = document.getElementById('recipeIngredientsContainer');
+      const lastRow = container ? container.lastElementChild : null;
+      if (lastRow && typeof lastRow._applySelectedExpense === 'function') {
+        const origApply = lastRow._applySelectedExpense;
+        lastRow._applySelectedExpense = (expId) => {
+          origApply(expId);
+          const expObj = (this.data.expenses || []).find(x => x && String(x.id) === String(expId));
+          const info = findStockMatchForExp(this, expObj);
+          if (info && info.lot1 && Number(info.lot1.unitCost) > 0) {
+            const packPriceInput = lastRow.querySelector('.calc-pack-price');
+            const pickerLabel = lastRow.querySelector('.expense-picker-label');
+            const lot1Cost = Number(info.lot1.unitCost);
+            if (packPriceInput && Math.abs(parseFloat(packPriceInput.value) - lot1Cost) > 1e-4) {
+              packPriceInput.value = lot1Cost;
+              packPriceInput.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+            if (pickerLabel && expObj) {
+              const unit = info.stockItem.unit || 'หน่วย';
+              pickerLabel.textContent = `${expObj.title} (ล็อต 1: ฿${this.formatUnitCost(lot1Cost)}/${unit})`;
+            }
+          }
+        };
+      }
+      return res;
+    };
+  }
 
   if (typeof origSwitchTab === 'function') {
     proto.switchTab = function (tabId) {
