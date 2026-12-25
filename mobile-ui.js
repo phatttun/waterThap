@@ -407,6 +407,12 @@
         if (rangeBtn) {
           rangeBtn.classList.toggle('active', !!this.stockProfitRangeMode);
         }
+        const subLabel = document.getElementById('stockProfitDateDisplayLabel');
+        const headBadge = document.getElementById('stockProfitHeaderDateBadge');
+        if (headBadge && subLabel) {
+          const cleanDate = (subLabel.textContent || '').replace(/^ประจำวันที่\s*/, '').trim();
+          headBadge.textContent = cleanDate || '-';
+        }
         syncTriggerLabel();
       };
     }
@@ -764,8 +770,61 @@
           }
         };
 
+        const enhanceDrinkSalesWaterCost = (sourceLogs) => {
+          const listEl = document.getElementById('drinkSalesHistoryList');
+          if (!listEl || !Array.isArray(sourceLogs)) return;
+          const logMap = new Map(sourceLogs.map(l => [String(l.id), l]));
+
+          listEl.querySelectorAll('.dsh-card-clean').forEach(card => {
+            const editBtn = card.querySelector('.dsh-action-btn.is-edit');
+            const oc = editBtn ? (editBtn.getAttribute('onclick') || '') : '';
+            const m = oc.match(/editDrinkSalesLog\('([^']+)'\)/);
+            if (!m) return;
+            const log = logMap.get(m[1]);
+            if (!log) return;
+
+            const totalSold = Number(log.totalSold) || 0;
+            const usedMl = (Number(log.totalWaterNeededMl) || 0) || ((Number(log.actualUsedLiters) || 0) * 1000);
+            const avgMlPerCup = totalSold > 0 ? (usedMl / totalSold) : 0;
+
+            const totalWaterCost = Array.isArray(log.perSizeBreakdown)
+              ? log.perSizeBreakdown.reduce((s, b) => s + (Number(b.totalWaterCost) || 0), 0)
+              : (Number(log.grandTotalWaterCost) || 0);
+            const avgWaterPerCup = (totalSold > 0 && totalWaterCost > 0)
+              ? (totalWaterCost / totalSold)
+              : ((Number(log.avgCostPerMl) || 0) * avgMlPerCup);
+
+            // Add average water cost per cup to each recipe pill
+            const recList = Array.isArray(log.recipes) ? log.recipes : [];
+            const pills = card.querySelectorAll('.dsh-recipes-pills .dsh-recipe-pill');
+            pills.forEach((pill, idx) => {
+              if (pill.querySelector('.dsh-recipe-cost')) return;
+              const rec = recList[idx];
+              if (!rec) return;
+              const rCostPerMl = Number(rec.costPerMl) || (Number(rec.jarLiters) > 0 ? (Number(rec.jarCost) || 0) / (Number(rec.jarLiters) * 1000) : 0);
+              const rPerCup = rCostPerMl * avgMlPerCup;
+              if (rPerCup > 0) {
+                const costSpan = document.createElement('span');
+                costSpan.className = 'dsh-recipe-cost';
+                costSpan.textContent = ` · ฿${rPerCup.toFixed(2)}/แก้ว`;
+                pill.appendChild(costSpan);
+              }
+            });
+
+            // Add overall average water cost per cup box to .dsh-water-bar
+            const waterBar = card.querySelector('.dsh-water-bar');
+            if (waterBar && !waterBar.querySelector('.dsh-water-avg-cost') && avgWaterPerCup > 0) {
+              const avgBox = document.createElement('span');
+              avgBox.className = 'dsh-water-avg-cost';
+              avgBox.innerHTML = `ค่าน้ำเฉลี่ย/แก้ว <b>฿${avgWaterPerCup.toFixed(2)}</b>`;
+              waterBar.appendChild(avgBox);
+            }
+          });
+        };
+
         if (mode !== 'month' && mode !== 'range') {
           origRenderDsHistory.apply(this, arguments);
+          enhanceDrinkSalesWaterCost(this.data.drinkSalesLogs);
           updateFilterButtons();
           return;
         }
@@ -793,6 +852,7 @@
         } finally {
           this.data.drinkSalesLogs = allLogs;
         }
+        enhanceDrinkSalesWaterCost(filtered);
 
         // Restore cumulative hero KPI totals across allLogs
         const sumSold = allLogs.reduce((s, l) => s + (Number(l.totalSold) || 0), 0);

@@ -19776,3 +19776,49 @@ body {
   color: #64748b;
   font-weight: 500;
 }
+
+
+/* Drink Sales History: Per-Recipe & Overall Average Water Cost per Cup */
+#tab-drink-sales .dsh-recipe-cost {
+  color: #6d28d9;
+  font-weight: 700;
+}
+
+#tab-drink-sales .dsh-water-bar {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+#tab-drink-sales .dsh-water-bar > span.dsh-water-avg-cost {
+  background: #ede9fe;
+  border-color: #ddd6fe;
+  color: #5b21b6;
+}
+
+#tab-drink-sales .dsh-water-bar > span.dsh-water-avg-cost b {
+  color: #5b21b6;
+}
+
+@media (max-width: 540px) {
+  #tab-drink-sales .dsh-water-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+
+/* Stock Profit Header Inline Date Badge */
+#tab-stock .stk-accord-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+}
+
+#tab-stock .stk-accord-date-head {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #6d28d9;
+  background: #ede9fe;
+  padding: 0.14rem 0.6rem;
+  border-radius: 9999px;
+  white-space: nowrap;
+}
